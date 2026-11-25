@@ -6,6 +6,11 @@ function getEcfGateway(environment) {
         return internalEcfGateway;
     }
 
+    // TesteCF: ambiente de práctica (pre-certificación) de la DGII.
+    if (environment === "dgii_pre_certification") {
+        return dgiiGateway;
+    }
+
     if (environment === "dgii_certification") {
         return dgiiGateway;
     }

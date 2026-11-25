@@ -22,7 +22,7 @@ const electronicTaxDocumentSchema = new mongoose.Schema(
             },
             // Entorno inmóvil capturado al EMITIR, no el entorno actual del tenant.
             // Antiguos documentos conservan null y requieren revisión antes de reconciliar.
-            environment: { type: String, enum: ["internal_sandbox", "dgii_certification", "dgii_production"], default: undefined },
+            environment: { type: String, enum: ["internal_sandbox", "dgii_pre_certification", "dgii_certification", "dgii_production"], default: undefined },
             sequenceNumber: { type: Number, default: null },
             eNCF: { type: String, default: null },
             status: {
@@ -44,6 +44,9 @@ const electronicTaxDocumentSchema = new mongoose.Schema(
             securityCode: { type: String, default: null },
             qrUrl: { type: String, default: null },
             fechaHoraFirma: { type: String, default: null },
+            // Copiados del XML al emitir (dd-MM-AAAA) para la representación impresa.
+            fechaEmision: { type: String, default: null },
+            fechaVencimientoSecuencia: { type: String, default: null },
         },
 
         reference: {
@@ -100,6 +103,8 @@ const electronicTaxDocumentSchema = new mongoose.Schema(
         xml: {
             raw: { type: String, default: null },
             signed: { type: String, default: null },
+            // Resumen de Factura de Consumo firmado que se envió a la DGII (E32 < 250 mil).
+            rfceSigned: { type: String, default: null },
             hash: { type: String, default: null },
         },
 

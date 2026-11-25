@@ -184,6 +184,8 @@ function validateEcfProfile(profile) {
 
     const certificateRequired =
         environment ===
+        "dgii_pre_certification" ||
+        environment ===
         "dgii_certification" ||
         environment ===
         "dgii_production";
@@ -455,7 +457,9 @@ function validateEcfProfile(profile) {
                 environment ===
                 "dgii_certification"
                     ? "certificationNextSequence"
-                    : "sandboxNextSequence";
+                    : environment === "dgii_pre_certification"
+                        ? "preCertificationNextSequence"
+                        : "sandboxNextSequence";
 
             documentTypes[
                 typeKey

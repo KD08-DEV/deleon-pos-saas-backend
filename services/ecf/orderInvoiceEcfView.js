@@ -3,6 +3,8 @@
 // Datos que puede mostrar la representación impresa al consultar una orden.
 // La consulta del documento se hace siempre con tenant/sucursal verificados.
 const PRINTABLE_STATUSES = Object.freeze(["accepted", "accepted_with_observation"]);
+const { readXmlTag } = require("./helpers/compactXml");
+const { ECF_DOCUMENT_TYPES } = require("./helpers/ecfDocumentTypes");
 
 function buildEcfDocumentScope({ orderId, tenantId, clientId = "default" }) {
     if (!orderId || !tenantId || !clientId) {
@@ -35,6 +37,11 @@ function mapEcfForInvoice(document) {
         securityCode: details.securityCode || "",
         qrUrl: details.qrUrl || "",
         fechaHoraFirma: details.fechaHoraFirma || "",
+        // Fecha de emisión y vencimiento tal como quedaron en el XML firmado.
+        fechaEmision: details.fechaEmision || readXmlTag(document?.xml?.raw, "FechaEmision") || "",
+        fechaVencimientoSecuencia: details.fechaVencimientoSecuencia ||
+            readXmlTag(document?.xml?.raw, "FechaVencimientoSecuencia") || "",
+        documentTypeLabel: ECF_DOCUMENT_TYPES[String(details.documentType || "")]?.label || "",
         internalSandbox: /^SANDBOX-/i.test(String(details.trackId || "")),
     };
 }

@@ -33,11 +33,15 @@ exports.listCashCloseFiscalDocuments = async (req, res, next) => {
             qrUrl: doc.ecf?.qrUrl || "",
             securityCode: doc.ecf?.securityCode || "",
             fechaHoraFirma: doc.ecf?.fechaHoraFirma || "",
+            fechaEmision: doc.ecf?.fechaEmision || "",
+            fechaVencimientoSecuencia: doc.ecf?.fechaVencimientoSecuencia || "",
             createdAt: doc.createdAt,
             registerId: doc.registerId || "MAIN",
             totals: doc.totals || {},
             customer: doc.customer || {},
             reference: doc.reference || {},
+            hasSignedXml: doc.hasSignedXml === true,
+            hasRfceXml: doc.hasRfceXml === true,
         }));
         res.set("Cache-Control", "private, no-store");
         return res.json({ success: true, data: { documents, page, pageSize: 30, total: result?.count?.[0]?.value || 0 } });

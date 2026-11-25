@@ -8,7 +8,7 @@ const schema = new mongoose.Schema({
   orderId: { type: mongoose.Schema.Types.ObjectId, required: true },
   kind: { type: String, enum: ["ORDER", "ECF_ADJUSTMENT"], required: true },
   documentType: { type: String, required: true },
-  environment: { type: String, enum: ["internal_sandbox", "dgii_certification", "dgii_production"], default: undefined },
+  environment: { type: String, enum: ["internal_sandbox", "dgii_pre_certification", "dgii_certification", "dgii_production"], default: undefined },
   issueKey: { type: String, required: true },
   // Solo se establece mientras una nota está pendiente. Para ORDER queda permanente.
   activeSlot: { type: String, default: undefined },

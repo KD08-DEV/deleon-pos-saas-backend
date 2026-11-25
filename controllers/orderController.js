@@ -1122,6 +1122,10 @@ const getOrderEcfStatus = async (req, res, next) => {
                 securityCode: ecfDocument?.ecf?.securityCode || null,
                 qrUrl: ecfDocument?.ecf?.qrUrl || null,
                 fechaHoraFirma: ecfDocument?.ecf?.fechaHoraFirma || null,
+                fechaEmision: ecfDocument?.ecf?.fechaEmision ||
+                    require("../services/ecf/helpers/compactXml").readXmlTag(ecfDocument?.xml?.raw, "FechaEmision"),
+                fechaVencimientoSecuencia: ecfDocument?.ecf?.fechaVencimientoSecuencia ||
+                    require("../services/ecf/helpers/compactXml").readXmlTag(ecfDocument?.xml?.raw, "FechaVencimientoSecuencia"),
 
                 issuer: ecfDocument?.issuer || null,
                 customer: ecfDocument?.customer || null,
@@ -2278,7 +2282,7 @@ const getOrderById = async (req, res, next) => {
         const document = await ElectronicTaxDocument.findOne(
             buildEcfDocumentScope({ orderId: order._id, tenantId, clientId })
         )
-            .select("ecf.documentType ecf.eNCF ecf.status ecf.trackId ecf.securityCode ecf.qrUrl ecf.fechaHoraFirma")
+            .select("ecf.documentType ecf.eNCF ecf.status ecf.trackId ecf.securityCode ecf.qrUrl ecf.fechaHoraFirma ecf.fechaEmision ecf.fechaVencimientoSecuencia xml.raw")
             .sort({ createdAt: -1 })
             .lean();
 

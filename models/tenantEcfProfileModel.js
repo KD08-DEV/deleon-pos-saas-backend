@@ -16,6 +16,15 @@ const buildDocumentTypeDefinition = (defaultEnabled = false) => ({
     },
 
     // ==========================================
+    // PRE-CERTIFICACIÓN DGII (TesteCF, práctica)
+    // ==========================================
+    preCertificationNextSequence: {
+        type: Number,
+        default: 1,
+        min: 1,
+    },
+
+    // ==========================================
     // CERTIFICACIÓN DGII
     // ==========================================
     certificationNextSequence: {
@@ -90,6 +99,7 @@ const tenantEcfProfileSchema = new mongoose.Schema(
             type: String,
             enum: [
                 "internal_sandbox",
+                "dgii_pre_certification",
                 "dgii_certification",
                 "dgii_production",
             ],

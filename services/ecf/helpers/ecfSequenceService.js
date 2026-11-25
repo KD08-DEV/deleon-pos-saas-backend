@@ -513,6 +513,20 @@ async function getNextSequence({
     }
 
     // ==========================================
+    // PRE-CERTIFICACIÓN DGII (TesteCF)
+    // ==========================================
+
+    if (environment === "dgii_pre_certification") {
+        return incrementEnvironmentSequence({
+            tenantId,
+            environment,
+            type,
+            typeKey,
+            fieldName: "preCertificationNextSequence",
+        });
+    }
+
+    // ==========================================
     // CERTIFICACIÓN DGII
     // ==========================================
 

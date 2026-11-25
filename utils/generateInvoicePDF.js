@@ -10,6 +10,8 @@ const QRCode = require("qrcode");
 
 const { supabase } = require("../config/supabaseClient"); // ajusta si tu import es distinto
 const ElectronicTaxDocument = require("../models/electronicTaxDocumentModel");
+const { readXmlTag } = require("../services/ecf/helpers/compactXml");
+const { ECF_DOCUMENT_TYPES } = require("../services/ecf/helpers/ecfDocumentTypes");
 
 // ---------- helpers ----------
 const normalizeMongoDate = (val) => {
@@ -575,6 +577,11 @@ async function generateInvoicePDF(orderId, tenantId) {
         const ecfSecurityCode = ecfDoc?.ecf?.securityCode || "";
         const ecfQrUrl = ecfDoc?.ecf?.qrUrl || "";
         const ecfFechaHoraFirma = ecfDoc?.ecf?.fechaHoraFirma || "";
+        // Datos de la representación impresa tomados del XML emitido.
+        const ecfFechaEmision = ecfDoc?.ecf?.fechaEmision || readXmlTag(ecfDoc?.xml?.raw, "FechaEmision") || "";
+        const ecfFechaVencimiento = ecfDoc?.ecf?.fechaVencimientoSecuencia ||
+            readXmlTag(ecfDoc?.xml?.raw, "FechaVencimientoSecuencia") || "";
+        const ecfTypeLabel = ECF_DOCUMENT_TYPES[String(ecfDoc?.ecf?.documentType || "")]?.label || "";
 
         // ----- fiscal fields -----
         const fiscal = order?.fiscal || {};
@@ -624,7 +631,7 @@ async function generateInvoicePDF(orderId, tenantId) {
             Boolean(tenant?.features?.preInvoice?.enabled);
 
         const invoiceTitle = hasEcf
-            ? "Factura Electrónica e-CF"
+            ? (ecfTypeLabel || "Factura Electrónica e-CF")
             : hasNCF
                 ? "Factura con Comprobante Fiscal"
                 : isPreInvoice
@@ -806,7 +813,7 @@ async function generateInvoicePDF(orderId, tenantId) {
         }
 
         if (ecfFechaHoraFirma) {
-            doc.fontSize(9).text(`Fecha firma: ${ecfFechaHoraFirma}`, { align: "center" });
+            doc.fontSize(9).text(`Fecha de firma digital: ${ecfFechaHoraFirma}`, { align: "center" });
         }
 
         doc.moveDown(1);
@@ -829,6 +836,8 @@ async function generateInvoicePDF(orderId, tenantId) {
 
         if (hasEcf) {
             doc.text(`eNCF: ${ecfENCF || "N/A"}`);
+            if (ecfFechaEmision) doc.text(`Fecha de emisión: ${ecfFechaEmision}`);
+            if (ecfFechaVencimiento) doc.text(`Fecha de vencimiento: ${ecfFechaVencimiento}`);
             doc.text(`Estado e-CF: ${ecfStatus || "N/A"}`);
             doc.text(`TrackId: ${ecfTrackId || "N/A"}`);
         } else if (hasNCF) {

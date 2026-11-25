@@ -4,6 +4,7 @@ const { SignedXml } = require("xml-crypto");
 
 const { supabase } = require("../../../config/supabaseClient");
 const { decryptField } = require("../helpers/encryptField");
+const { compactXml } = require("../helpers/compactXml");
 
 function bufferFromSupabaseDownload(data) {
     if (!data) {
@@ -90,8 +91,31 @@ function extractPrivateKeyAndCertificateFromP12({ p12Buffer, password }) {
     };
 }
 
+const ENVELOPED_SIGNATURE = "http://www.w3.org/2000/09/xmldsig#enveloped-signature";
+const C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
+
+// xml-crypto 6 calcula el DigestValue SIN canonicalizar cuando la única
+// transformación es enveloped-signature: serializa el nodo tal cual
+// (por ejemplo <Comprador/>), mientras que la DGII y cualquier verificador
+// aplican C14N (<Comprador></Comprador>). El resultado sería una firma
+// inválida en cuanto el XML tenga una etiqueta vacía. Aquí se aplica C14N
+// al calcular el digest, como manda XMLDSig, sin cambiar las transformaciones
+// declaradas en la firma (solo enveloped-signature, igual que los ejemplos DGII).
+class DgiiSignedXml extends SignedXml {
+    getCanonReferenceXml(doc, ref, node) {
+        const transforms = Array.isArray(ref?.transforms) ? ref.transforms : [];
+        if (!transforms.length || transforms[transforms.length - 1] === ENVELOPED_SIGNATURE) {
+            return super.getCanonReferenceXml(doc, { ...ref, transforms: [...transforms, C14N] }, node);
+        }
+        return super.getCanonReferenceXml(doc, ref, node);
+    }
+}
+
 function signXmlWithPem({ xml, privateKeyPem, certificatePem }) {
-    const sig = new SignedXml({
+    // Siempre firmar el XML compacto: la DGII valida sin preservar espacios.
+    xml = compactXml(xml);
+    if (!xml) throw new Error("XML_REQUIRED");
+    const sig = new DgiiSignedXml({
         privateKey: privateKeyPem,
         publicCert: certificatePem,
 
@@ -258,4 +282,5 @@ module.exports = {
     realSignXml,
     validateP12CertificateBuffer,
     getSecurityCodeFromSignedXml,
+    signXmlWithPem,
 };

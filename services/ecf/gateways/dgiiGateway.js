@@ -536,6 +536,9 @@ async function submitDocument({
 
             securityCode: rfceSecurityCode,
 
+            // XML del resumen tal como se envió, para conservarlo y descargarlo.
+            rfceSignedXml: xmlToSend,
+
             raw: {
                 environment: profile.environment,
                 dgiiEnvironmentSlug: urls.slug,

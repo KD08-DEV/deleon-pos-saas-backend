@@ -245,6 +245,7 @@ exports.updateEcfProfile = async (req, res) => {
 
         const allowedEnvironments = [
             "internal_sandbox",
+            "dgii_pre_certification",
             "dgii_certification",
             "dgii_production",
         ];

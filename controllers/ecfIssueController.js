@@ -19,6 +19,7 @@ const { mockSignXml } = require("../services/ecf/signer/mockSigner");
 const { signEcfXml: realSignXml, resolveMode } = require("../services/ecf/signer/signerRouter");
 const { getEcfGateway } = require("../services/ecf/gateways/gatewayFactory");
 const { checkEcfXsd } = require("../services/ecf/ecfXsdValidator");
+const { readXmlTag } = require("../services/ecf/helpers/compactXml");
 const EcfEmissionAttempt = require("../models/ecfEmissionAttemptModel");
 const issueAttempt = require("../services/ecf/ecfIssueAttempt");
 const { ensureEcfDocumentIndex } = require("../services/ecf/ecfDocumentIndex");
@@ -197,6 +198,8 @@ async function issueOrderAsEcfCore({
                 securityCode: existingDoc.ecf?.securityCode || null,
                 qrUrl: existingDoc.ecf?.qrUrl || null,
                 fechaHoraFirma: existingDoc.ecf?.fechaHoraFirma || null,
+                fechaEmision: existingDoc.ecf?.fechaEmision || readXmlTag(existingDoc.xml?.raw, "FechaEmision"),
+                fechaVencimientoSecuencia: existingDoc.ecf?.fechaVencimientoSecuencia || readXmlTag(existingDoc.xml?.raw, "FechaVencimientoSecuencia"),
             },
         };
     }
@@ -258,6 +261,9 @@ async function issueOrderAsEcfCore({
             sequenceNumber,
             eNCF,
             status: "xml_generated",
+            // Datos del XML que debe mostrar la representación impresa.
+            fechaEmision: readXmlTag(xml, "FechaEmision"),
+            fechaVencimientoSecuencia: readXmlTag(xml, "FechaVencimientoSecuencia"),
         },
         issuer: {
             rnc: profile.issuer.rnc,
@@ -441,6 +447,11 @@ async function issueOrderAsEcfCore({
     doc.dgiiResponse.raw =
         submitResult?.raw || submitResult || null;
 
+    // RFCE firmado (E32 < RD$250,000): se conserva para descargarlo junto al e-CF.
+    if (submitResult?.rfceSignedXml) {
+        doc.xml.rfceSigned = submitResult.rfceSignedXml;
+    }
+
     doc.timestampsFlow.submittedAt = new Date();
     await doc.save();
     await issueAttempt.advance(EcfEmissionAttempt, attempt, {
@@ -546,6 +557,8 @@ async function issueOrderAsEcfCore({
             securityCode: doc.ecf.securityCode,
             qrUrl: doc.ecf.qrUrl,
             fechaHoraFirma: doc.ecf.fechaHoraFirma,
+            fechaEmision: doc.ecf.fechaEmision || null,
+            fechaVencimientoSecuencia: doc.ecf.fechaVencimientoSecuencia || null,
         },
     };
     } catch (error) {
@@ -951,6 +964,9 @@ async function issueEcfAdjustmentCore({
             sequenceNumber,
             eNCF,
             status: "xml_generated",
+            // Datos del XML que debe mostrar la representación impresa.
+            fechaEmision: readXmlTag(xml, "FechaEmision"),
+            fechaVencimientoSecuencia: readXmlTag(xml, "FechaVencimientoSecuencia"),
         },
         reference: {
             modifiedDocumentId: reference.modifiedDocumentId,
@@ -1185,6 +1201,8 @@ async function issueEcfAdjustmentCore({
             securityCode: doc.ecf.securityCode,
             qrUrl: doc.ecf.qrUrl,
             fechaHoraFirma: doc.ecf.fechaHoraFirma,
+            fechaEmision: doc.ecf.fechaEmision || null,
+            fechaVencimientoSecuencia: doc.ecf.fechaVencimientoSecuencia || null,
             reference: doc.reference,
             totals: doc.totals,
         },

@@ -16,6 +16,7 @@ const { getFinanceSummary } = require("../controllers/summaryController");
 const { listCashCloseFiscalDocuments } = require("../controllers/cashCloseFiscalDocumentsController");
 const { listEcfIncidents } = require("../controllers/ecfIncidentController");
 const { getEcfBranchOverview } = require("../controllers/ecfBranchOverviewController");
+const { downloadEcfXml, exportEcfXmlZip } = require("../controllers/ecfXmlExportController");
 const {
     getEcfProfile,
     updateEcfProfile,
@@ -225,6 +226,25 @@ router.get(
     // incluso si allí está desactivado e-CF. Nunca habilita emisión/conciliación.
     requireDominicanFiscal({ branchRead: true }),
     listCashCloseFiscalDocuments
+);
+
+// Descarga de XML firmados (uno o ZIP por rango). Solo lectura; tenant y
+// sucursal vienen de requireScope. Útil para la certificación DGII y para
+// conservar y entregar los comprobantes.
+router.get(
+    "/ecf/documents/export",
+    requireScope({ level: "tenant" }),
+    requireRole("Owner", "Admin"),
+    requireDominicanFiscal({ branchRead: true }),
+    exportEcfXmlZip
+);
+
+router.get(
+    "/ecf/documents/:documentId/xml",
+    requireScope({ level: "tenant" }),
+    requireRole("Owner", "Admin"),
+    requireDominicanFiscal({ branchRead: true }),
+    downloadEcfXml
 );
 
 // Consulta fiscal administrativa sin reenvío, modificación ni cambio de secuencia.

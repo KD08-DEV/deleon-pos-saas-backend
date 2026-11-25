@@ -1,6 +1,7 @@
 const { normalizeEcfDocumentType } = require("./helpers/ecfDocumentTypes");
 const { getFiscalSnapshot } = require("./ecfFiscalSnapshot");
 const { sequenceExpiryForXml, creditNoteIndicator, buyerForRfce } = require("./ecfXsdDocumentFields");
+const { compactXml } = require("./helpers/compactXml");
 
 function escapeXml(value = "") {
     return String(value ?? "")
@@ -8,7 +9,11 @@ function escapeXml(value = "") {
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
-        .replace(/'/g, "&apos;");
+        .replace(/'/g, "&apos;")
+        // Caracteres que la DGII pide escapar en campos alfanuméricos.
+        .replace(/\u00A9/g, "&#169;")
+        .replace(/\u20AC/g, "&#8364;")
+        .replace(/\u00AE/g, "&#174;");
 }
 
 function onlyDigits(value = "") {
@@ -300,6 +305,7 @@ function getEcfQrBaseUrl({
         amount > 0 &&
         amount < 250000;
 
+    // internal_sandbox y dgii_pre_certification usan TesteCF.
     let slug = "testecf";
 
     if (env === "dgii_certification") {
@@ -463,7 +469,7 @@ function generateEcfXml({
     const buyerXml = buildBuyerXml({ type, order });
     const referenceXml = buildReferenceXml({ type, reference });
 
-    return `<?xml version="1.0" encoding="UTF-8"?>
+    return compactXml(`<?xml version="1.0" encoding="UTF-8"?>
 <ECF>
     <Encabezado>
         <Version>1.0</Version>
@@ -506,7 +512,7 @@ function generateEcfXml({
 ${discountXml}
 ${referenceXml}
     <FechaHoraFirma>${fechaHoraFirma}</FechaHoraFirma>
-</ECF>`.trim();
+</ECF>`);
 }
 
 function generateRfceXmlFromDocument({
@@ -615,7 +621,7 @@ function generateRfceXmlFromDocument({
             </ImpuestosAdicionales>`
             : "";
 
-    return `<?xml version="1.0" encoding="UTF-8"?>
+    return compactXml(`<?xml version="1.0" encoding="UTF-8"?>
 <RFCE>
     <Encabezado>
         <Version>1.0</Version>
@@ -696,7 +702,7 @@ function generateRfceXmlFromDocument({
         finalSecurityCode
     )}</CodigoSeguridadeCF>
     </Encabezado>
-</RFCE>`.trim();
+</RFCE>`);
 }
 module.exports = {
     generateEcfXml,

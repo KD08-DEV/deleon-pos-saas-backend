@@ -9,7 +9,7 @@ function summarizeBranches({ clients = [], profile, documents = [], attempts = [
   const add = (id, name, active, enabled) => {
     table.set(id, { clientId: id, name, active: Boolean(active), ecfEnabled: Boolean(enabled),
       documents: 0, accepted: 0, rejected: 0, openDocuments: 0, openAttempts: 0, needsReview: 0,
-      environments: { internal_sandbox: 0, dgii_certification: 0, dgii_production: 0, legacy_unknown: 0 } });
+      environments: { internal_sandbox: 0, dgii_pre_certification: 0, dgii_certification: 0, dgii_production: 0, legacy_unknown: 0 } });
   };
   add("default", "Principal", true, Boolean(profile) && profile?.branchActivation?.primaryEnabled !== false);
   for (const client of clients) {
