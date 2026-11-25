@@ -192,6 +192,8 @@ app.use(cors({
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "x-client-id", "x-tenant-id"],
+    // Permite que el navegador lea el nombre del archivo en las descargas (XML, PDF, Excel).
+    exposedHeaders: ["Content-Disposition"],
 }));
 
 app.options("*", cors({
