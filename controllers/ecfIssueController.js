@@ -286,7 +286,10 @@ async function issueOrderAsEcfCore({
         totals: {
             subtotal: order.bills?.subtotal || 0,
             tax: order.bills?.tax || 0,
-            tip: order.bills?.tipAmount || order.bills?.tip || 0,
+            // Propina manual + propina legal (10%): igual que en el XML, para que el
+            // RFCE y la factura impresa cuadren con el total.
+            tip: fiscalSnapshot.tip,
+            tipRate: fiscalSnapshot.tipRate,
             discount: order.bills?.discount || 0,
             total: fiscalSnapshot.total,
             fiscalSummaryVersion: 1,
@@ -997,7 +1000,10 @@ async function issueEcfAdjustmentCore({
         totals: {
             subtotal: adjustmentOrder.bills?.subtotal || 0,
             tax: adjustmentOrder.bills?.tax || 0,
-            tip: adjustmentOrder.bills?.tipAmount || adjustmentOrder.bills?.tip || 0,
+            // Propina manual + propina legal (10%): igual que en el XML, para que el
+            // RFCE y la factura impresa cuadren con el total.
+            tip: fiscalSnapshot.tip,
+            tipRate: fiscalSnapshot.tipRate,
             discount: adjustmentOrder.bills?.discount || 0,
             total: fiscalSnapshot.total,
             fiscalSummaryVersion: 1,

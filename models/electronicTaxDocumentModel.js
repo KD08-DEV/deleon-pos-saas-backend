@@ -87,6 +87,7 @@ const electronicTaxDocumentSchema = new mongoose.Schema(
             subtotal: { type: Number, default: 0 },
             tax: { type: Number, default: 0 },
             tip: { type: Number, default: 0 },
+            tipRate: { type: Number, default: null },
             discount: { type: Number, default: 0 },
             total: { type: Number, default: 0 },
             // Snapshot fiscal para nuevos documentos, sin modificar los antiguos.

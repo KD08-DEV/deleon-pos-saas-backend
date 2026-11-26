@@ -64,6 +64,7 @@ const buildScopedFiscalDocumentPipeline = ({
                     "customer.name": 1, "customer.document": 1,
                     "totals.subtotal": 1, "totals.tax": 1,
                     "totals.discount": 1, "totals.total": 1,
+                    "totals.tip": 1, "totals.tipRate": 1,
                     registerId: "$linkedOrder.registerId",
                     // Solo banderas: el XML se descarga por su propia ruta.
                     hasSignedXml: { $eq: [{ $type: "$xml.signed" }, "string"] },
