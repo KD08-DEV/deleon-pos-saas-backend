@@ -12,7 +12,17 @@ const SCHEMAS = Object.freeze({
     "32": "32", "E32": "32",
     "33": "33", "E33": "33",
     "34": "34", "E34": "34",
+    "41": "41", "E41": "41",
+    "43": "43", "E43": "43",
+    "44": "44", "E44": "44",
+    "45": "45", "E45": "45",
+    "46": "46", "E46": "46",
+    "47": "47", "E47": "47",
     "RFCE": "RFCE32", "RFCE32": "RFCE32",
+    // Aprobación comercial, acuse de recibo y anulación de secuencias.
+    "ACECF": "ACECF",
+    "ARECF": "ARECF",
+    "ANECF": "ANECF",
 });
 const MODES = new Set(["off", "report", "enforce"]);
 const MAX_XML_BYTES = 4 * 1024 * 1024;

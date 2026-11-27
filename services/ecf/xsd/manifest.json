@@ -1,5 +1,5 @@
 {
-  "source": "Cinco archivos adjuntados por el usuario; versiones exactamente como se recibieron",
+  "source": "Archivos oficiales de la DGII adjuntados por el usuario (31, 32, 33, 34 y RFCE el 2026-11; 41, 43, 44, 45, 46, 47, ACECF, ARECF y ANECF el 2026-11-27); versiones exactamente como se recibieron",
   "schemas": {
     "31": {
       "nombre_original": "e-CF 31 v.1.0.xsd",
@@ -30,6 +30,60 @@
       "sha256_original": "6aad535875661b05eef072963295202fc94b3b320b257791feb8d3c39a5f8ee6",
       "sha256_compilable": "30b9ae65fd2d1ccdcd9340106069208302dda4989247be2a8be214c6bdbf73d4",
       "sha256_preflight": "1a26917dab8c7d3ab3983c1a6e0e83e9ebecb7476ff45a20ef1e0e0574d2dd82"
+    },
+    "41": {
+      "nombre_original": "e-CF 41 v.1.0.xsd",
+      "sha256_original": "eae1993c637375bc1cbe80932411d87f5680cd54e77e4d1b2752d72a6c8b2ab3",
+      "sha256_compilable": "49c46165b5a520efb598b52c180db9838345da504b1b17ce34a42306f53f0dac",
+      "sha256_preflight": "6b6d6297fac1b24dbb0e58c74102e500610463daf2a09f1d14e44042cd6c2951"
+    },
+    "43": {
+      "nombre_original": "e-CF 43 v.1.0.xsd",
+      "sha256_original": "776f030980c2c50cf0221e9263c55f367c8631727adff00ab45e2c7c1abafc52",
+      "sha256_compilable": "79a537ef2c771d334c0bf0edf803211a65d6a9bda4f90380c4a52ca82ae58269",
+      "sha256_preflight": "8e89f9d38962ef15061a53bc05113304c303abbc4d2f4c5e6b8e9bc02f382c63"
+    },
+    "44": {
+      "nombre_original": "e-CF 44 v.1.0.xsd",
+      "sha256_original": "19834f37a9f0e2db40f00c80d07c2bf92f9019f23474480f32cef1ba06af4e67",
+      "sha256_compilable": "052fd514ab092a687372897de87ad5e80c243b6ee3c717aa4ea38460617a8915",
+      "sha256_preflight": "f8ddd988bc298dcef6c7384e44e0937c8744a2e3741a4edd824a3e708846de15"
+    },
+    "45": {
+      "nombre_original": "e-CF 45 v.1.0.xsd",
+      "sha256_original": "030492cc8ef7d1a09a89b16b241f8e5c4920dfd09c0b629b1db8e68406ecd6ca",
+      "sha256_compilable": "eb2e111419feff48987d18a2aa9dbe78b2adf12371a6a95406f7d1fe69abf0df",
+      "sha256_preflight": "e8acbbc87e9fbdd1a943503410bfcf8cf531925267cef1c7ad639ee17cbd03a3"
+    },
+    "46": {
+      "nombre_original": "e-CF 46 v.1.0.xsd",
+      "sha256_original": "e7f8613ade25c7efb88e84d34d7c0ad330d1b22238ad9ef90c80aed01911d67b",
+      "sha256_compilable": "e43f25eee45fde94d6c0f38f73d3052174c97edfda26725c82daa5a4c2cec9be",
+      "sha256_preflight": "6d2825a40cb0f5eac8ad1d408098d764877518754b3f4b340aad0320f6936944"
+    },
+    "47": {
+      "nombre_original": "e-CF 47 v.1.0.xsd",
+      "sha256_original": "14daf18f52f63dd80e439a18fb60a102d74e71243ee90ee253367f61ce8e1994",
+      "sha256_compilable": "0c33d46710b7cc298e6f188ff6bcfb4ee58e15dead2e72f6da6f882b343a2ccf",
+      "sha256_preflight": "429f29afbdf00b608c16833e36305c6f869889438347c643b03fe82418a9b083"
+    },
+    "ACECF": {
+      "nombre_original": "ACECF v.1.0.xsd",
+      "sha256_original": "072f65de202df8ec136a8d4493e0592172690a4e181047245401cc2e7b23c095",
+      "sha256_compilable": "0172c297d133cc923bc9ba9caaea3ed655832801cf446b17691ac1d9183ae9c4",
+      "sha256_preflight": "0172c297d133cc923bc9ba9caaea3ed655832801cf446b17691ac1d9183ae9c4"
+    },
+    "ARECF": {
+      "nombre_original": "ARECF v1.0.xsd",
+      "sha256_original": "c6d186167159110959eb3f54706ecc7462ad9128fc2c3e03440c8352b1c66f10",
+      "sha256_compilable": "c6d186167159110959eb3f54706ecc7462ad9128fc2c3e03440c8352b1c66f10",
+      "sha256_preflight": "c6d186167159110959eb3f54706ecc7462ad9128fc2c3e03440c8352b1c66f10"
+    },
+    "ANECF": {
+      "nombre_original": "ANECF v.1.0.xsd",
+      "sha256_original": "af2e6a16c2900dfa55264d6ebec58ccbbbb25c1eb9821ee18ccc44fc142d0e78",
+      "sha256_compilable": "00c4f0e998cec5eb681aa1fb20ca33e68cbea3e817b6627b2e3f51ced1629331",
+      "sha256_preflight": "015d7017d4a4bb16f0db0298546e9cda354bbfa7df52d045bc327ffd060630a4"
     }
   },
   "adaptaciones": {
@@ -37,6 +91,9 @@
       "Se elimina UN espacio inicial en nombre de simpleType IndicadorServicioTodoIncluidoType."
     ],
     "RFCE32": [
+      "Se cambia sintaxis PCRE no-capturante (?: por grupo XSD-compatible (, sin modificar alternativas de los patrones."
+    ],
+    "ACECF": [
       "Se cambia sintaxis PCRE no-capturante (?: por grupo XSD-compatible (, sin modificar alternativas de los patrones."
     ]
   },
