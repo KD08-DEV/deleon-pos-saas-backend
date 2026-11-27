@@ -60,7 +60,7 @@ const buildScopedFiscalDocumentPipeline = ({
                     "ecf.fechaHoraFirma": 1,
                     "ecf.fechaEmision": 1, "ecf.fechaVencimientoSecuencia": 1,
                     "reference.modifiedENCF": 1, "reference.reason": 1,
-                    "reference.modificationCode": 1,
+                    "reference.modificationCode": 1, "reference.modifiedDate": 1,
                     "customer.name": 1, "customer.document": 1,
                     "totals.subtotal": 1, "totals.tax": 1,
                     "totals.discount": 1, "totals.total": 1,
