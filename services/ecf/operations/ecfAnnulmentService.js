@@ -100,7 +100,8 @@ async function assertRangesAllowed({ profile, ranges, Docs, Annulments }) {
         }
         const used = await Docs.findOne({
             tenantId: profile.tenantId,
-            "ecf.environment": env,
+            // Documentos antiguos sin ambiente guardado también bloquean (por seguridad).
+            "ecf.environment": { $in: [env, null] },
             "ecf.documentType": r.tipo,
             "ecf.status": { $in: BLOCKING_STATES },
             "ecf.eNCF": { $gte: toENCF(r.tipo, r.desde), $lte: toENCF(r.tipo, r.hasta) },
