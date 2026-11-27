@@ -320,6 +320,18 @@ const tenantEcfProfileSchema = new mongoose.Schema(
             evidencePath: { type: String, default: null },
         }],
 
+        // Servicios públicos de recepción (receptor electrónico DGII):
+        // semilla, validación de certificado, recepción de e-CF y aprobación comercial.
+        // publicKey forma parte de las URL que se registran en el portal de la DGII.
+        receptor: {
+            enabled: { type: Boolean, default: false },
+            publicKey: { type: String, default: null, index: { unique: true, sparse: true } },
+            // Si es true, recepción y aprobación comercial exigen el token de autenticación.
+            requireAuth: { type: Boolean, default: true },
+            enabledAt: { type: Date, default: null },
+            rotatedAt: { type: Date, default: null },
+        },
+
         security: {
             configCompleted: {
                 type: Boolean,

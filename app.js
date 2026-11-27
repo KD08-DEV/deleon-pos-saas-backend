@@ -230,7 +230,10 @@ app.use("/api/invoice", require("./routes/invoiceRoute"));
 app.use("/api/dgii", dgiiRoute);
 app.use("/api/inventory", require("./routes/inventoryRoute"));
 app.use("/api/customer", customerRoute);
-app.use("/api/printers", printerRoute);// Global Error Handler
+app.use("/api/printers", printerRoute);
+// Servicios públicos del receptor electrónico DGII (semilla, validación de
+// certificado, recepción de e-CF y aprobación comercial).
+app.use("/fe", require("./routes/ecfReceptorRoute"));// Global Error Handler
 app.use(globalErrorHandler);
 
 // Server

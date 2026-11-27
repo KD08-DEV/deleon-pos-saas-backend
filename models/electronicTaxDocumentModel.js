@@ -101,6 +101,14 @@ const electronicTaxDocumentSchema = new mongoose.Schema(
         },
 
 
+        // Última aprobación o rechazo comercial recibido del comprador (ACECF).
+        commercialApproval: {
+            estado: { type: String, default: null },
+            motivoRechazo: { type: String, default: null },
+            fechaHora: { type: String, default: null },
+            receivedAt: { type: Date, default: null },
+        },
+
         xml: {
             raw: { type: String, default: null },
             signed: { type: String, default: null },

@@ -17,6 +17,7 @@ const { listCashCloseFiscalDocuments } = require("../controllers/cashCloseFiscal
 const { listEcfIncidents } = require("../controllers/ecfIncidentController");
 const { getEcfBranchOverview } = require("../controllers/ecfBranchOverviewController");
 const { downloadEcfXml, exportEcfXmlZip } = require("../controllers/ecfXmlExportController");
+const ecfReceptorAdmin = require("../controllers/ecfReceptorAdminController");
 const {
     getEcfProfile,
     updateEcfProfile,
@@ -231,6 +232,20 @@ router.get(
 // Descarga de XML firmados (uno o ZIP por rango). Solo lectura; tenant y
 // sucursal vienen de requireScope. Útil para la certificación DGII y para
 // conservar y entregar los comprobantes.
+// Receptor electrónico: servicios públicos, e-CF recibidos y aprobación comercial.
+// Solo dueño y administrador; el tenant sale de requireScope.
+const receptorGuards = [
+    requireScope({ level: "tenant" }),
+    requireRole("Owner", "Admin"),
+    requireDominicanFiscal({ branchRead: true }),
+];
+router.get("/ecf/receptor", ...receptorGuards, ecfReceptorAdmin.getReceptorConfig);
+router.post("/ecf/receptor", ...receptorGuards, ecfReceptorAdmin.updateReceptorConfig);
+router.get("/ecf/received", ...receptorGuards, ecfReceptorAdmin.listReceived);
+router.get("/ecf/received/:id/xml", ...receptorGuards, ecfReceptorAdmin.downloadReceivedXml);
+router.post("/ecf/received/:id/commercial", ...receptorGuards, ecfReceptorAdmin.decideCommercial);
+router.get("/ecf/commercial-approvals", ...receptorGuards, ecfReceptorAdmin.listReceivedApprovals);
+
 router.get(
     "/ecf/documents/export",
     requireScope({ level: "tenant" }),

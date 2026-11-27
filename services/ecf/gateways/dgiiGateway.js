@@ -57,6 +57,10 @@ function getUrls(profile) {
             `${fcHost}/${slug}/recepcionfc/api/recepcion/ecf`,
         queryRfceUrl:
             `${fcHost}/${slug}/consultarfce/api/Consultas/Consulta`,
+
+        // Recepción de aprobaciones/rechazos comerciales (ACECF) en la DGII.
+        commercialApprovalUrl:
+            `${ecfHost}/${slug}/aprobacioncomercial/api/aprobacioncomercial`,
     };
 }
 
@@ -734,7 +738,35 @@ async function queryRfceStatus({
     };
 }
 
+/**
+ * Envía a la DGII una aprobación o rechazo comercial firmado (ACECF).
+ * Respuesta DGII: { mensaje: [..], estado, codigo } (1 aprobada, 2 rechazada).
+ */
+async function submitCommercialApproval({ signedXml, profile, fileName }) {
+    if (!signedXml) throw new Error("SIGNED_XML_REQUIRED");
+    const urls = getUrls(profile);
+    const token = await getToken(profile);
+    const form = buildXmlForm({ xml: signedXml, filename: fileName || "aprobacion_comercial.xml" });
+    const response = await axios.post(urls.commercialApprovalUrl, form, {
+        headers: { accept: "application/json", Authorization: `bearer ${token}`, ...form.getHeaders() },
+        timeout: Number(process.env.DGII_ECF_TIMEOUT_MS || 30000),
+        validateStatus: () => true,
+    });
+    const data = normalizeDgiiResponse(response.data);
+    const mensajes = [].concat(data?.mensaje || data?.mensajes || data?.Mensaje || [])
+        .map((m) => (typeof m === "string" ? m : JSON.stringify(m)));
+    return {
+        ok: response.status >= 200 && response.status < 300,
+        httpStatus: response.status,
+        codigo: data?.codigo !== undefined ? String(data.codigo) : null,
+        estado: data?.estado !== undefined ? String(data.estado) : null,
+        mensajes,
+        raw: data,
+    };
+}
+
 module.exports = {
+    submitCommercialApproval,
     submitDocument,
     queryStatus,
     queryRfceStatus,
