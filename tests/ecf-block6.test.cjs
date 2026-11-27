@@ -225,3 +225,19 @@ test("anulación: bloquea e-CF emitidos, huecos, CerteCF y simula en sandbox", a
     assert.equal(annulment.status, "simulated");
     assert.equal(sandbox.state.documentTypes.e32.sandboxNextSequence, 20);
 });
+
+test("anulación en sandbox no usa el certificado; si la firma falla no se mueve la secuencia", async () => {
+    // Sandbox sin firmador inyectado: debe usar la firma de prueba (sin descargar certificado).
+    const sandbox = annulDeps({ environment: "internal_sandbox", next: 4 });
+    delete sandbox.deps.signEcfXml;
+    const { annulment } = await annulSequences({ tenantId: "t1", ranges: [{ tipo: "32", desde: 4, hasta: 6 }], deps: sandbox.deps });
+    assert.equal(annulment.status, "simulated");
+    assert.equal(sandbox.state.documentTypes.e32.sandboxNextSequence, 7);
+
+    // TesteCF con firma que falla (p. ej. no se pudo descargar el certificado).
+    const broken = annulDeps({ next: 4 });
+    broken.deps.signEcfXml = async () => { throw new Error("CERTIFICATE_DOWNLOAD_FAILED: fetch failed"); };
+    await assert.rejects(annulSequences({ tenantId: "t1", ranges: [{ tipo: "32", desde: 4, hasta: 6 }], deps: broken.deps }), /CERTIFICATE_DOWNLOAD_FAILED/);
+    assert.equal(broken.state.documentTypes.e32.preCertificationNextSequence, 4);
+    assert.equal(broken.created.length, 0);
+});

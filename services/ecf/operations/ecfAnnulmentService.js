@@ -17,7 +17,7 @@ const TenantEcfProfile = require("../../../models/tenantEcfProfileModel");
 const ElectronicTaxDocument = require("../../../models/electronicTaxDocumentModel");
 const EcfAnnulment = require("../../../models/ecfAnnulmentModel");
 const { getEcfGateway } = require("../gateways/gatewayFactory");
-const { signEcfXml } = require("../signer/signerRouter");
+const { signForEnvironment } = require("../signer/signForEnvironment");
 const { formatDateTimeDO } = require("../xmlBuilder");
 const { buildDgiiDocument, anecfData } = require("../generic/ecfDocumentPipeline");
 
@@ -127,7 +127,7 @@ async function annulSequences({ tenantId, ranges: input, userId = null, deps = {
     const Docs = deps.ElectronicTaxDocument || ElectronicTaxDocument;
     const Annulments = deps.EcfAnnulment || EcfAnnulment;
     const gatewayFor = deps.getEcfGateway || getEcfGateway;
-    const sign = deps.signEcfXml || signEcfXml;
+    const sign = deps.signEcfXml || signForEnvironment;
     const now = deps.now || new Date();
 
     const { ranges, total } = normalizeRanges(input);
@@ -141,7 +141,19 @@ async function annulSequences({ tenantId, ranges: input, userId = null, deps = {
 
     await assertRangesAllowed({ profile, ranges, Docs, Annulments });
 
-    // Se aparta el rango primero: desde aquí ninguna venta puede tomar esos números.
+    // Se arma y firma antes de tocar la secuencia: si la firma falla, nada cambia.
+    const stored = ranges.map((r) => ({
+        tipo: r.tipo, desde: toENCF(r.tipo, r.desde), hasta: toENCF(r.tipo, r.hasta), cantidad: r.cantidad,
+    }));
+    const built = await buildDgiiDocument({
+        schemaKey: "ANECF",
+        data: anecfData({ rncEmisor, fechaHora: formatDateTimeDO(now), rangos: stored }),
+        sign: async (xml) => (await sign({ xml, profile })).signedXml,
+        // La firma de prueba del sandbox no es XMLDSig real: ahí el XSD solo se reporta.
+        xsdMode: env === "internal_sandbox" ? "report" : "enforce",
+    });
+
+    // Se aparta el rango: desde aquí ninguna venta puede tomar esos números.
     const field = SEQUENCE_FIELD[env];
     const advanced = [];
     for (const r of ranges) {
@@ -154,17 +166,6 @@ async function annulSequences({ tenantId, ranges: input, userId = null, deps = {
     }
     // Segunda revisión por si una venta tomó un número justo antes de apartarlo.
     await assertRangesAllowed({ profile: await Profiles.findOne({ tenantId }), ranges, Docs, Annulments });
-
-    const stored = ranges.map((r) => ({
-        tipo: r.tipo, desde: toENCF(r.tipo, r.desde), hasta: toENCF(r.tipo, r.hasta), cantidad: r.cantidad,
-    }));
-    const built = await buildDgiiDocument({
-        schemaKey: "ANECF",
-        data: anecfData({ rncEmisor, fechaHora: formatDateTimeDO(now), rangos: stored }),
-        sign: async (xml) => (await sign({ xml, profile })).signedXml,
-        // El firmador del sandbox no produce XMLDSig real: ahí el XSD solo se reporta.
-        xsdMode: env === "internal_sandbox" ? "report" : "enforce",
-    });
 
     let status = "simulated";
     let dgii = { ok: null, httpStatus: null, codigo: null, nombre: null, mensajes: [] };

@@ -9,7 +9,7 @@ const TenantEcfProfile = require("../models/tenantEcfProfileModel");
 const ReceivedEcf = require("../models/receivedEcfModel");
 const ReceivedCommercialApproval = require("../models/receivedCommercialApprovalModel");
 const { buildDgiiDocument, acecfData, dgiiFileName } = require("../services/ecf/generic/ecfDocumentPipeline");
-const { signEcfXml } = require("../services/ecf/signer/signerRouter");
+const { signForEnvironment } = require("../services/ecf/signer/signForEnvironment");
 const { formatDateTimeDO } = require("../services/ecf/xmlBuilder");
 // Directorio DGII disponible solo en TesteCF y producción.
 const ISSUER_DELIVERY_ENVIRONMENTS = new Set(["dgii_pre_certification", "dgii_production"]);
@@ -213,7 +213,8 @@ exports.decideCommercial = async (req, res, next) => {
                 motivoRechazo: reason || undefined,
                 fechaHora: formatDateTimeDO(new Date()),
             }),
-            sign: async (xml) => (await signEcfXml({ xml, profile })).signedXml,
+            sign: async (xml) => (await signForEnvironment({ xml, profile })).signedXml,
+            xsdMode: profile.environment === "internal_sandbox" ? "report" : "enforce",
         });
 
         let dgii = { sentAt: null, ok: null, codigo: null, estado: null, mensajes: [] };
