@@ -101,6 +101,38 @@ const electronicTaxDocumentSchema = new mongoose.Schema(
         },
 
 
+        // Seguimiento automático con la DGII (consulta de estado y contingencia).
+        dgiiSync: {
+            checks: { type: Number, default: 0 },
+            lastCheckedAt: { type: Date, default: null },
+            nextCheckAt: { type: Date, default: null },
+            lockedUntil: { type: Date, default: null },
+            lastError: { type: String, default: null },
+            resubmittedAt: { type: Date, default: null },
+            gaveUpAt: { type: Date, default: null },
+        },
+
+        // Envío del e-CF aceptado al comprador cuando es receptor electrónico
+        // (directorio DGII), con el acuse de recibo que devuelve.
+        receptorDelivery: {
+            status: {
+                type: String,
+                enum: [null, "pending", "delivered", "not_received", "not_electronic", "failed", "skipped"],
+                default: null,
+            },
+            attempts: { type: Number, default: 0 },
+            nextAttemptAt: { type: Date, default: null },
+            lockedUntil: { type: Date, default: null },
+            lastAttemptAt: { type: Date, default: null },
+            lastError: { type: String, default: null },
+            receptorName: { type: String, default: null },
+            urlRecepcion: { type: String, default: null },
+            acuseEstado: { type: String, default: null },
+            acuseCodigo: { type: String, default: null },
+            acuseXml: { type: String, default: null },
+            deliveredAt: { type: Date, default: null },
+        },
+
         // Última aprobación o rechazo comercial recibido del comprador (ACECF).
         commercialApproval: {
             estado: { type: String, default: null },

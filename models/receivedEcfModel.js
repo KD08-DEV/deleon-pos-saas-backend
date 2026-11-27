@@ -39,6 +39,15 @@ const receivedEcfSchema = new mongoose.Schema({
         decidedAt: { type: Date, default: null },
         decidedBy: { type: String, default: null },
         acecfXml: { type: String, default: null },
+        // Envío del ACECF al emisor según el directorio de la DGII.
+        issuerDelivery: {
+            status: { type: String, enum: [null, "pending", "delivered", "not_electronic", "failed", "skipped"], default: null },
+            attempts: { type: Number, default: 0 },
+            nextAttemptAt: { type: Date, default: null },
+            lockedUntil: { type: Date, default: null },
+            lastError: { type: String, default: null },
+            deliveredAt: { type: Date, default: null },
+        },
         dgii: {
             sentAt: { type: Date, default: null },
             ok: { type: Boolean, default: null },

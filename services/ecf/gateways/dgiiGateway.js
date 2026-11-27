@@ -61,6 +61,15 @@ function getUrls(profile) {
         // Recepción de aprobaciones/rechazos comerciales (ACECF) en la DGII.
         commercialApprovalUrl:
             `${ecfHost}/${slug}/aprobacioncomercial/api/aprobacioncomercial`,
+
+        // Solo existen en TesteCF y producción (eCF), no en CerteCF.
+        hasOperationalServices: slug.toLowerCase() !== "certecf",
+        trackIdsUrl:
+            `${ecfHost}/${slug}/consultatrackids/api/trackids/consulta`,
+        directoryByRncUrl:
+            `${ecfHost}/${slug}/consultadirectorio/api/consultas/obtenerdirectorioporrnc`,
+        annulmentUrl:
+            `${ecfHost}/${slug}/anulacionrangos/api/operaciones/anularrango`,
     };
 }
 
@@ -765,7 +774,104 @@ async function submitCommercialApproval({ signedXml, profile, fileName }) {
     };
 }
 
+function operationalUrls(profile) {
+    const urls = getUrls(profile);
+    if (!urls.hasOperationalServices) {
+        const err = new Error("DGII_SERVICE_NOT_AVAILABLE_IN_CERTIFICATION");
+        err.code = "DGII_SERVICE_NOT_AVAILABLE_IN_CERTIFICATION";
+        throw err;
+    }
+    return urls;
+}
+
+/**
+ * TrackIds que la DGII tiene registrados para un e-NCF (TesteCF y producción).
+ * Sirve para saber si un envío que falló por red sí llegó a la DGII.
+ * @returns {Array<{ trackId, estado, fechaRecepcion }>}
+ */
+async function queryTrackIds({ profile, eNCF }) {
+    const urls = operationalUrls(profile);
+    const token = await getToken(profile);
+    const response = await axios.get(urls.trackIdsUrl, {
+        params: { rncemisor: String(profile?.issuer?.rnc || "").replace(/\D/g, ""), encf: eNCF },
+        headers: { accept: "application/json", Authorization: `bearer ${token}` },
+        timeout: Number(process.env.DGII_ECF_TIMEOUT_MS || 30000),
+        validateStatus: () => true,
+    });
+    if (response.status === 404) return [];
+    if (response.status < 200 || response.status >= 300) {
+        throw new Error(`DGII_TRACKIDS_FAILED_HTTP_${response.status}`);
+    }
+    const data = normalizeDgiiResponse(response.data);
+    const list = Array.isArray(data) ? data : (data ? [data] : []);
+    return list
+        .map((row) => ({
+            trackId: row?.trackId || row?.TrackId || null,
+            estado: String(row?.estado || row?.Estado || ""),
+            fechaRecepcion: row?.fechaRecepcion || row?.FechaRecepcion || null,
+        }))
+        .filter((row) => row.trackId);
+}
+
+/**
+ * Directorio de receptores electrónicos de la DGII por RNC.
+ * @returns {null|{ nombre, rnc, urlRecepcion, urlAceptacion, urlOpcional }}
+ */
+async function getDirectoryByRnc({ profile, rnc }) {
+    const urls = operationalUrls(profile);
+    const token = await getToken(profile);
+    const response = await axios.get(urls.directoryByRncUrl, {
+        params: { RNC: String(rnc || "").replace(/\D/g, "") },
+        headers: { accept: "application/json", Authorization: `bearer ${token}` },
+        timeout: Number(process.env.DGII_ECF_TIMEOUT_MS || 30000),
+        validateStatus: () => true,
+    });
+    if (response.status === 404 || response.status === 204) return null;
+    if (response.status < 200 || response.status >= 300) {
+        throw new Error(`DGII_DIRECTORY_FAILED_HTTP_${response.status}`);
+    }
+    const data = normalizeDgiiResponse(response.data);
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || typeof row !== "object") return null;
+    const pick = (...keys) => keys.map((k) => row[k]).find((v) => typeof v === "string" && v.trim()) || null;
+    const entry = {
+        nombre: pick("nombre", "Nombre"),
+        rnc: pick("rnc", "RNC", "Rnc"),
+        urlRecepcion: pick("urlRecepcion", "UrlRecepcion", "URLRecepcion"),
+        urlAceptacion: pick("urlAceptacion", "UrlAceptacion", "URLAceptacion"),
+        urlOpcional: pick("urlOpcional", "UrlOpcional", "URLOpcional"),
+    };
+    return entry.urlRecepcion || entry.urlAceptacion ? entry : null;
+}
+
+/** Envía a la DGII una anulación de rangos de e-NCF (ANECF) firmada. */
+async function submitAnnulment({ signedXml, profile, fileName }) {
+    const urls = operationalUrls(profile);
+    const token = await getToken(profile);
+    const form = buildXmlForm({ xml: signedXml, filename: fileName || "anulacion.xml" });
+    const response = await axios.post(urls.annulmentUrl, form, {
+        headers: { accept: "application/json", Authorization: `bearer ${token}`, ...form.getHeaders() },
+        timeout: Number(process.env.DGII_ECF_TIMEOUT_MS || 30000),
+        validateStatus: () => true,
+    });
+    const data = normalizeDgiiResponse(response.data);
+    const mensajes = [].concat(data?.mensajes || data?.mensaje || data?.Mensajes || [])
+        .map((m) => (typeof m === "string" ? m : JSON.stringify(m)));
+    return {
+        ok: response.status >= 200 && response.status < 300,
+        httpStatus: response.status,
+        codigo: data?.codigo !== undefined ? String(data.codigo) : null,
+        nombre: data?.nombre || null,
+        mensajes,
+        raw: data,
+    };
+}
+
 module.exports = {
+    queryTrackIds,
+    getDirectoryByRnc,
+    submitAnnulment,
+    getUrls,
     submitCommercialApproval,
     submitDocument,
     queryStatus,

@@ -11,6 +11,8 @@ const ReceivedCommercialApproval = require("../models/receivedCommercialApproval
 const { buildDgiiDocument, acecfData, dgiiFileName } = require("../services/ecf/generic/ecfDocumentPipeline");
 const { signEcfXml } = require("../services/ecf/signer/signerRouter");
 const { formatDateTimeDO } = require("../services/ecf/xmlBuilder");
+// Directorio DGII disponible solo en TesteCF y producción.
+const ISSUER_DELIVERY_ENVIRONMENTS = new Set(["dgii_pre_certification", "dgii_production"]);
 
 const DGII_ENVIRONMENTS = new Set(["dgii_pre_certification", "dgii_certification", "dgii_production"]);
 const PAGE_SIZE = 30;
@@ -239,6 +241,11 @@ exports.decideCommercial = async (req, res, next) => {
             decidedBy: String(req.user?._id || ""),
             acecfXml: built.signedXml,
             dgii,
+            // El ACECF también se entrega al emisor (URL de su directorio DGII);
+            // lo hace el proceso en segundo plano, con reintentos.
+            issuerDelivery: finalStatus !== "pending" && ISSUER_DELIVERY_ENVIRONMENTS.has(profile.environment)
+                ? { status: "pending", attempts: 0, nextAttemptAt: new Date() }
+                : { status: finalStatus === "pending" ? null : "skipped" },
         };
         await doc.save();
 
@@ -248,8 +255,7 @@ exports.decideCommercial = async (req, res, next) => {
             data: {
                 status: finalStatus,
                 dgii,
-                // El envío directo al emisor (directorio DGII) se completa en el bloque 6.
-                sentToIssuer: false,
+                issuerDelivery: doc.commercial.issuerDelivery?.status || null,
             },
         });
     } catch (error) {

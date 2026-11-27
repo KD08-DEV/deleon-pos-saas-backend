@@ -1,0 +1,153 @@
+"use strict";
+
+// Panel de operaciones e-CF (bloque 6): anulación de secuencias (ANECF) y
+// estado del seguimiento automático (consultas, contingencia, envíos a receptores).
+const mongoose = require("mongoose");
+const ElectronicTaxDocument = require("../models/electronicTaxDocumentModel");
+const EcfAnnulment = require("../models/ecfAnnulmentModel");
+const { annulSequences } = require("../services/ecf/operations/ecfAnnulmentService");
+
+const PAGE_SIZE = 25;
+const tenantIdOf = (req) => req.scope?.tenantId || req.tenantId || null;
+
+exports.createAnnulment = async (req, res, next) => {
+    try {
+        const tenantId = tenantIdOf(req);
+        if (!tenantId) return res.status(403).json({ success: false, code: "TENANT_SCOPE_REQUIRED" });
+        if (req.body?.confirm !== true) {
+            return res.status(400).json({ success: false, code: "ANNULMENT_CONFIRMATION_REQUIRED" });
+        }
+        const { annulment, advanced } = await annulSequences({
+            tenantId, ranges: req.body?.ranges, userId: String(req.user?._id || "") || null,
+        });
+        const ok = annulment.status !== "failed";
+        return res.status(ok ? 201 : 502).json({
+            success: ok,
+            code: ok ? undefined : "DGII_ANNULMENT_FAILED",
+            data: {
+                id: String(annulment._id),
+                status: annulment.status,
+                environment: annulment.environment,
+                ranges: annulment.ranges,
+                total: annulment.total,
+                dgii: annulment.dgii,
+                advanced,
+            },
+        });
+    } catch (error) {
+        if (error?.code && error.statusCode && error.statusCode < 500) {
+            return res.status(error.statusCode).json({ success: false, code: error.code, details: error.details });
+        }
+        return next(error);
+    }
+};
+
+exports.listAnnulments = async (req, res, next) => {
+    try {
+        const tenantId = tenantIdOf(req);
+        if (!tenantId) return res.status(403).json({ success: false, code: "TENANT_SCOPE_REQUIRED" });
+        const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+        const [documents, total] = await Promise.all([
+            EcfAnnulment.find({ tenantId }).select("-xml").sort({ createdAt: -1 })
+                .skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).lean(),
+            EcfAnnulment.countDocuments({ tenantId }),
+        ]);
+        res.set("Cache-Control", "private, no-store");
+        return res.json({ success: true, data: { documents, total, page, pageSize: PAGE_SIZE } });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+exports.downloadAnnulmentXml = async (req, res, next) => {
+    try {
+        const tenantId = tenantIdOf(req);
+        if (!tenantId) return res.status(403).json({ success: false, code: "TENANT_SCOPE_REQUIRED" });
+        if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, code: "INVALID_ID" });
+        const doc = await EcfAnnulment.findOne({ _id: req.params.id, tenantId }).select("xml createdAt").lean();
+        if (!doc?.xml) return res.status(404).json({ success: false, code: "NOT_FOUND" });
+        const stamp = new Date(doc.createdAt).toISOString().slice(0, 10);
+        res.set("Content-Type", "application/xml; charset=utf-8");
+        res.set("Content-Disposition", `attachment; filename="ANECF_${stamp}_${req.params.id}.xml"`);
+        res.set("Cache-Control", "private, no-store");
+        return res.send(doc.xml);
+    } catch (error) {
+        return next(error);
+    }
+};
+
+// Resumen del seguimiento automático y lista de lo que necesita atención.
+exports.getSyncOverview = async (req, res, next) => {
+    try {
+        const tenantId = tenantIdOf(req);
+        if (!tenantId) return res.status(403).json({ success: false, code: "TENANT_SCOPE_REQUIRED" });
+        const base = { tenantId, "ecf.environment": { $ne: "internal_sandbox" } };
+        const pendingStates = ["signed", "submitted", "track_received"];
+        const select = "ecf.eNCF ecf.documentType ecf.status ecf.environment customer.document dgiiSync receptorDelivery createdAt";
+        const [pending, attention, deliveries] = await Promise.all([
+            ElectronicTaxDocument.countDocuments({ ...base, "ecf.status": { $in: pendingStates }, "dgiiSync.gaveUpAt": null }),
+            ElectronicTaxDocument.find({ ...base, "ecf.status": { $in: pendingStates }, "dgiiSync.gaveUpAt": { $ne: null } })
+                .select(select).sort({ createdAt: -1 }).limit(50).lean(),
+            ElectronicTaxDocument.find({ ...base, "receptorDelivery.status": { $in: ["pending", "delivered", "not_received", "failed"] } })
+                .select(select).sort({ updatedAt: -1 }).limit(50).lean(),
+        ]);
+        const row = (d) => ({
+            id: String(d._id),
+            eNCF: d.ecf?.eNCF || null,
+            documentType: d.ecf?.documentType || null,
+            status: d.ecf?.status || null,
+            environment: d.ecf?.environment || null,
+            buyer: d.customer?.document || null,
+            sync: {
+                checks: d.dgiiSync?.checks || 0,
+                lastCheckedAt: d.dgiiSync?.lastCheckedAt || null,
+                lastError: d.dgiiSync?.lastError || null,
+                gaveUpAt: d.dgiiSync?.gaveUpAt || null,
+                resubmittedAt: d.dgiiSync?.resubmittedAt || null,
+            },
+            delivery: d.receptorDelivery ? {
+                status: d.receptorDelivery.status || null,
+                attempts: d.receptorDelivery.attempts || 0,
+                receptorName: d.receptorDelivery.receptorName || null,
+                acuseEstado: d.receptorDelivery.acuseEstado ?? null,
+                acuseCodigo: d.receptorDelivery.acuseCodigo ?? null,
+                lastError: d.receptorDelivery.lastError || null,
+                deliveredAt: d.receptorDelivery.deliveredAt || null,
+            } : null,
+            createdAt: d.createdAt,
+        });
+        res.set("Cache-Control", "private, no-store");
+        return res.json({
+            success: true,
+            data: {
+                jobsEnabled: String(process.env.ECF_BACKGROUND_JOBS || "").toLowerCase() !== "off",
+                pending,
+                attention: attention.map(row),
+                deliveries: deliveries.map(row),
+            },
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+// Vuelve a poner un e-CF en el seguimiento automático (tras revisarlo a mano).
+exports.retrySync = async (req, res, next) => {
+    try {
+        const tenantId = tenantIdOf(req);
+        if (!tenantId) return res.status(403).json({ success: false, code: "TENANT_SCOPE_REQUIRED" });
+        if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, code: "INVALID_ID" });
+        const kind = req.body?.kind === "delivery" ? "delivery" : "status";
+        const update = kind === "delivery"
+            ? { $set: { "receptorDelivery.status": "pending", "receptorDelivery.attempts": 0, "receptorDelivery.nextAttemptAt": new Date(), "receptorDelivery.lastError": null } }
+            : { $set: { "dgiiSync.gaveUpAt": null, "dgiiSync.checks": 0, "dgiiSync.nextCheckAt": new Date(), "dgiiSync.lastError": null } };
+        const filter = kind === "delivery"
+            ? { _id: req.params.id, tenantId, "receptorDelivery.status": { $in: ["failed", "not_received"] } }
+            : { _id: req.params.id, tenantId, "ecf.status": { $in: ["signed", "submitted", "track_received"] } };
+        const result = await ElectronicTaxDocument.updateOne(filter, update);
+        if (!result.matchedCount) return res.status(409).json({ success: false, code: "NOTHING_TO_RETRY" });
+        return res.json({ success: true, data: { kind } });
+    } catch (error) {
+        return next(error);
+    }
+};

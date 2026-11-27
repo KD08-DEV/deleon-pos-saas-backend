@@ -252,6 +252,12 @@ app.use(globalErrorHandler);
         server.listen(PORT, "0.0.0.0", () => {
             console.log(`☑️ POS Server is listening on port ${PORT}`);
         });
+
+        // Seguimiento e-CF en segundo plano (consultas DGII, contingencia,
+        // envíos a receptores). ECF_BACKGROUND_JOBS=off lo desactiva.
+        if (require("./jobs/ecfBackgroundJobs").startEcfBackgroundJobs()) {
+            console.log("🧾 e-CF background jobs started");
+        }
     } catch (error) {
         console.error("❌ Failed to bootstrap app:", error);
         process.exit(1);

@@ -246,6 +246,14 @@ router.get("/ecf/received/:id/xml", ...receptorGuards, ecfReceptorAdmin.download
 router.post("/ecf/received/:id/commercial", ...receptorGuards, ecfReceptorAdmin.decideCommercial);
 router.get("/ecf/commercial-approvals", ...receptorGuards, ecfReceptorAdmin.listReceivedApprovals);
 
+// Operaciones e-CF: anulación de secuencias y seguimiento automático (bloque 6).
+const ecfOperationsAdmin = require("../controllers/ecfOperationsAdminController");
+router.get("/ecf/annulments", ...receptorGuards, ecfOperationsAdmin.listAnnulments);
+router.post("/ecf/annulments", ...receptorGuards, ecfOperationsAdmin.createAnnulment);
+router.get("/ecf/annulments/:id/xml", ...receptorGuards, ecfOperationsAdmin.downloadAnnulmentXml);
+router.get("/ecf/sync", ...receptorGuards, ecfOperationsAdmin.getSyncOverview);
+router.post("/ecf/sync/:id/retry", ...receptorGuards, ecfOperationsAdmin.retrySync);
+
 router.get(
     "/ecf/documents/export",
     requireScope({ level: "tenant" }),
