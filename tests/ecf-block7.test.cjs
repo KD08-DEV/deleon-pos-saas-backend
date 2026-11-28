@@ -223,6 +223,15 @@ test("Guía: pasos comprobados con datos reales y avisos", () => {
     assert.equal(by.ncfRange.status, "done", "rango cargado");
     assert.equal(by.production.status, "pending");
 
+    // Verificación de producción sin certificación confirmada: aviso, no "habilitado".
+    const approvedOnly = buildSteps({ productionApproval: { verifiedAt: new Date() } }, zeroCounts, now);
+    assert.match(approvedOnly.steps.find((s) => s.key === "production").detail, /falta confirmar la certificación/);
+
+    // Certificado cargado antes de que se guardara la huella digital.
+    const legacy = buildSteps({ certificate: { isActive: true, path: "tenant_x/cert.p12", validTo: new Date("2027-05-18") },
+        security: { certificateUploaded: true } }, zeroCounts, now);
+    assert.equal(legacy.steps.find((s) => s.key === "certificate").status, "done");
+
     const expired = buildSteps({ certificate: { isActive: true, thumbprint: "X", validTo: new Date("2026-01-01") } }, zeroCounts, now);
     assert.equal(expired.steps.find((s) => s.key === "certificate").status, "warning");
 });

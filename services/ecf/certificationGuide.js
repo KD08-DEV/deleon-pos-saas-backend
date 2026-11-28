@@ -48,7 +48,10 @@ function buildSteps(profile, counts, now = new Date()) {
     });
 
     const validTo = cert.validTo ? new Date(cert.validTo) : null;
-    const certLoaded = cert.isActive === true && Boolean(cert.thumbprint);
+    // Mismo criterio que usa el sistema para firmar: certificado activo y
+    // archivo + contraseña guardados (la huella puede faltar en cargas antiguas).
+    const certLoaded = cert.isActive === true && Boolean(cert.path || cert.thumbprint)
+        && (p.security?.certificateUploaded === true || Boolean(cert.thumbprint));
     let certStatus = "pending";
     let certDetail = "Sube el certificado digital (.p12) del representante del negocio, emitido por una entidad autorizada por INDOTEL.";
     if (certLoaded && validTo && validTo < now) {
@@ -159,12 +162,24 @@ function buildSteps(profile, counts, now = new Date()) {
     });
 
     const production = Boolean(p.productionApproval?.verifiedAt && !p.productionApproval?.revokedAt);
+    let productionStatus = "pending";
+    let productionDetail = "DeLeonSoft verifica la autorización y habilita producción.";
+    if (production && !certified) {
+        // Verificar el estado del RNC no confirma que el negocio terminó la certificación.
+        productionStatus = "warning";
+        productionDetail = "Hay una verificación del emisor registrada, pero falta confirmar la certificación DGII.";
+    } else if (production && p.environment !== "dgii_production") {
+        productionStatus = "warning";
+        productionDetail = "Habilitado; falta cambiar el ambiente a Producción.";
+    } else if (production) {
+        productionStatus = "done";
+        productionDetail = "Emitiendo en producción.";
+    }
     add({
         key: "production", group: "Autorización",
         title: "Producción habilitada en DeLeonSoft",
-        detail: production ? (p.environment === "dgii_production" ? "Emitiendo en producción." : "Habilitado; falta cambiar el ambiente a Producción.")
-            : "DeLeonSoft verifica la autorización y habilita producción.",
-        status: production ? (p.environment === "dgii_production" ? "done" : "warning") : "pending",
+        detail: productionDetail,
+        status: productionStatus,
     });
 
     const done = steps.filter((s) => s.status === "done").length;
