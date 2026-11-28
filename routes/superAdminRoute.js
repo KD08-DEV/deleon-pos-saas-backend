@@ -156,7 +156,7 @@ router.delete("/tenants/:tenantId", verifyToken, isSuperAdmin, async (req, res, 
             req.body?.confirmation !== `BORRAR ${t.name}` ||
             req.body?.backupConfirmed !== true)
             return res.status(400).json({ code: "DELETION_CONFIRMATION_MISMATCH" });
-        const result = await deleteTenant(tenantId);
+        const result = await deleteTenant(tenantId, { deletedBy: String(req.user?._id || req.user?.id || "") || null });
         // Si la limpieza de Supabase es parcial se devuelve 207, nunca "100% eliminado".
         return res.status(result.complete ? 200 : 207).json({ success: result.complete, data: result });
     } catch (e) {
@@ -164,6 +164,11 @@ router.delete("/tenants/:tenantId", verifyToken, isSuperAdmin, async (req, res, 
         next(e);
     }
 });
+
+// Archivo fiscal: e-CF de empresas borradas, conservados 10 años (solo lectura).
+const fiscalArchive = require("../controllers/superAdminFiscalArchiveController");
+router.get("/fiscal-archives", verifyToken, isSuperAdmin, fiscalArchive.listArchives);
+router.get("/fiscal-archives/:tenantId/export", verifyToken, isSuperAdmin, fiscalArchive.exportArchive);
 
 // Gestión del padrón RNC exclusiva para SuperAdmin; no se expone en rutas de tenants.
 const rncImport = require("../controllers/superAdminRncController");

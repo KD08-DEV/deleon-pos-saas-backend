@@ -1001,6 +1001,12 @@ function calculateOrderTaxes({
 
         deliveryGrossAmount,
 
+        // Montos sin impuesto (iguales al subtotal cuando el impuesto se agrega
+        // al precio; menores cuando el precio ya lo incluye).
+        itemsNetAmount,
+
+        deliveryNetAmount,
+
         itemsTotalWithTax,
 
         totalBeforeTip,

@@ -79,13 +79,20 @@ function getFiscalSnapshot(order = {}) {
         const snapshot = item?.taxSnapshot || null;
         let indicator = "4";  // exento explícito
         let rate = 0;
+        // Precio con ITBIS incluido: el monto de la línea ya trae el impuesto;
+        // la base gravada es la parte sin ITBIS (monto / (1 + tasa)).
+        const included = snapshot?.includedInPrice === true && Number(snapshot?.ratePercent ?? 0) > 0;
+        let lineBase = round2(lineAmount - lineDiscount);
         if (snapshot) {
-            if (snapshot.includedInPrice === true) {
-                throw fiscalError("ECF_TAX_INCLUDED_NEEDS_FISCAL_MAPPING", { index: i });
-            }
             rate = Number(snapshot.ratePercent ?? 0);
             const taxBase = amount(snapshot.taxableBase, `items[${i}].taxSnapshot.taxableBase`);
-            if (!close(taxBase, lineAmount - lineDiscount)) {
+            if (included) {
+                const gross = round2(lineAmount - lineDiscount);
+                if (!close(taxBase, gross / (1 + rate / 100)) || !close(round2(taxBase + lineTax), gross)) {
+                    throw fiscalError("ECF_TAX_BASE_MISMATCH", { index: i, taxBase, included: true });
+                }
+                lineBase = taxBase;
+            } else if (!close(taxBase, lineAmount - lineDiscount)) {
                 throw fiscalError("ECF_TAX_BASE_MISMATCH", { index: i, taxBase });
             }
             if (!close(lineTax, amount(snapshot.amount, `items[${i}].taxSnapshot.amount`))) {
@@ -98,7 +105,7 @@ function getFiscalSnapshot(order = {}) {
                     throw fiscalError("ECF_NON_ITBIS_TAX_MAPPING_REQUIRED", { index: i, code });
                 }
                 indicator = rate === 18 ? "1" : "2";
-                if (!close(lineTax, round2(taxBase * rate / 100))) {
+                if (!included && !close(lineTax, round2(taxBase * rate / 100))) {
                     throw fiscalError("ECF_TAX_RATE_MISMATCH", { index: i, rate, lineTax });
                 }
             } else if (rate === 0 && close(lineTax, 0)) {
@@ -120,7 +127,7 @@ function getFiscalSnapshot(order = {}) {
         const line = {
             name: String(item?.name || "Producto"), quantity, unitPrice,
             amount: lineAmount, discount: lineDiscount, tax: lineTax,
-            base: round2(lineAmount - lineDiscount), indicator,
+            base: lineBase, indicator, taxIncluded: included,
             goodsOrService: "1", delivery: false,
         };
         lines.push(line);
@@ -139,27 +146,44 @@ function getFiscalSnapshot(order = {}) {
         throw fiscalError("ECF_TOTAL_TAX_MISMATCH", { itemTaxSum, deliveryTax, tax });
     }
 
+    let deliveryIncluded = false;
     if (deliveryFee > 0) {
         let indicator = "4";
         if (deliveryTax > 0) {
             const matches18 = close(deliveryTax, round2(deliveryFee * 0.18));
             const matches16 = close(deliveryTax, round2(deliveryFee * 0.16));
-            if (!matches18 && !matches16) {
+            // Envío con ITBIS incluido en la tarifa.
+            const incl18 = close(deliveryTax, round2(deliveryFee - round2(deliveryFee / 1.18)));
+            const incl16 = close(deliveryTax, round2(deliveryFee - round2(deliveryFee / 1.16)));
+            if (!matches18 && !matches16 && !incl18 && !incl16) {
                 throw fiscalError("ECF_DELIVERY_TAX_MAPPING_REQUIRED", { deliveryFee, deliveryTax });
             }
-            indicator = matches18 ? "1" : "2";
+            deliveryIncluded = !matches18 && !matches16;
+            indicator = matches18 || incl18 ? "1" : "2";
         }
         lines.push({
             name: "Servicio de entrega", quantity: 1, unitPrice: deliveryFee,
             amount: deliveryFee, discount: 0, tax: deliveryTax,
-            base: deliveryFee, indicator, goodsOrService: "2", delivery: true,
+            base: deliveryIncluded ? round2(deliveryFee - deliveryTax) : deliveryFee,
+            indicator, taxIncluded: deliveryIncluded, goodsOrService: "2", delivery: true,
         });
     } else if (deliveryTax > 0) {
         throw fiscalError("ECF_DELIVERY_TAX_WITHOUT_FEE");
     }
 
+    // Un e-CF declara un solo IndicadorMontoGravado: todas las líneas gravadas
+    // deben tener el ITBIS incluido o todas agregado, nunca mezclado.
+    const taxedLines = lines.filter((l) => l.indicator === "1" || l.indicator === "2");
+    const includedCount = taxedLines.filter((l) => l.taxIncluded).length;
+    if (includedCount > 0 && includedCount < taxedLines.length) {
+        throw fiscalError("ECF_MIXED_TAX_INCLUSION", { included: includedCount, total: taxedLines.length });
+    }
+    const taxIncluded = includedCount > 0;
+    // El ITBIS incluido ya está dentro del subtotal (y de la tarifa de envío).
+    const includedTax = round2(lines.filter((l) => l.taxIncluded).reduce((s, l) => s + l.tax, 0));
+
     // La propina legal ya está incluida en tip (no se suma dos veces como cargo de servicio).
-    const expectedTotal = round2(subtotal - discount + tax + tip + deliveryFee);
+    const expectedTotal = round2(subtotal - discount + tax - includedTax + tip + deliveryFee);
     if (!close(expectedTotal, storedTotal)) {
         throw fiscalError("ECF_ORDER_TOTAL_MISMATCH", { expectedTotal, storedTotal });
     }
@@ -174,7 +198,7 @@ function getFiscalSnapshot(order = {}) {
         throw fiscalError("ECF_FISCAL_BREAKDOWN_MISMATCH");
     }
     return {
-        lines, subtotal, discount, tax, tip, tipRate, deliveryFee, deliveryTax,
+        lines, subtotal, discount, tax, tip, tipRate, deliveryFee, deliveryTax, taxIncluded,
         total: storedTotal, taxable18, taxable16, exempt, itbis18, itbis16,
     };
 }

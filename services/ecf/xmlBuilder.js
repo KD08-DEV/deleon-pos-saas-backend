@@ -115,6 +115,9 @@ function getFormaPago(order) {
         return "4";
     }
 
+    // Pedidos Ya, Uber Eats y "Otros": 8 = Otras formas de pago (tabla DGII).
+    if (method) return "8";
+
     return null;
 }
 function buildPaymentTableXml(order, total) {
@@ -478,8 +481,9 @@ function generateEcfXml({
             <eNCF>${escapeXml(eNCF)}</eNCF>
             ${fechaVencimientoSecuencia ? `<FechaVencimientoSecuencia>${fechaVencimientoSecuencia}</FechaVencimientoSecuencia>` : ""}
             ${indicadorNotaCredito !== null ? `<IndicadorNotaCredito>${indicadorNotaCredito}</IndicadorNotaCredito>` : ""}
-             ${totals.taxable18 + totals.taxable16 > 0
-                ? `<IndicadorMontoGravado>0</IndicadorMontoGravado>`
+            ${totals.taxable18 + totals.taxable16 > 0
+                // 1 = precios y montos de las líneas incluyen ITBIS; 0 = no lo incluyen.
+                ? `<IndicadorMontoGravado>${totals.taxIncluded ? 1 : 0}</IndicadorMontoGravado>`
                 : ""}
             <TipoIngresos>${getIncomeType(order)}</TipoIngresos>
             <TipoPago>${getTipoPago(order)}</TipoPago>

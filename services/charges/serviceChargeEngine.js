@@ -161,9 +161,13 @@ function calculateServiceCharges({
                         .itemsTotalWithTax ||
                     0
                 )
+                // Base "neta": consumo sin impuesto. Con precios que ya incluyen el
+                // ITBIS se usa la parte sin ITBIS (la propina legal no se calcula sobre el ITBIS).
                 : Number(
                     taxResult
-                        .subtotalAfterDiscount ||
+                        .itemsNetAmount ??
+                    taxResult
+                        .subtotalAfterDiscount ??
                     0
                 );
 
@@ -181,7 +185,9 @@ function calculateServiceCharges({
                     )
                     : Number(
                         taxResult
-                            .deliveryFee ||
+                            .deliveryNetAmount ??
+                        taxResult
+                            .deliveryFee ??
                         0
                     );
         }

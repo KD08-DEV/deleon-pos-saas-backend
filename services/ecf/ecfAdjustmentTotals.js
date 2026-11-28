@@ -46,7 +46,9 @@ function newAdjustmentItem(line, index, noteType, reason) {
     taxSnapshot: {
       code: isExempt ? 'EXENTO' : 'ITBIS',
       name: isExempt ? 'EXENTO' : `ITBIS ${rate}%`,
-      includedInPrice: false,
+      // Conserva el tratamiento del original: si el precio traía el ITBIS
+      // incluido, la nota también lo declara incluido.
+      includedInPrice: line.taxIncluded === true,
       ratePercent: rate,
       taxableBase: line.base,
       amount: line.tax,
@@ -153,7 +155,8 @@ function buildRemainingBalanceCancellation({ originalOrder, reason, signedAt, ac
     creditedTax += tax;
     creditedTotal += total;
   }
-  const originalBase = cents(original.subtotal);
+  // Base sin ITBIS (sirve también cuando los precios traían el ITBIS incluido).
+  const originalBase = Math.round((original.taxable18 + original.taxable16 + original.exempt) * 100);
   const originalTax = cents(original.tax);
   const originalTotal = cents(original.total);
   if (originalBase < creditedBase || originalTax < creditedTax || originalTotal < creditedTotal) {
