@@ -190,3 +190,75 @@ exports.markCertificationStep = async (req, res, next) => {
         return next(error);
     }
 };
+
+// ---- Pruebas de firma y comunicación (sin la DGII) ----
+const ReceivedEcf = require("../models/receivedEcfModel");
+const connectivity = require("../services/ecf/operations/ecfConnectivityTest");
+
+// Máximo 10 pruebas por minuto por negocio (cada una firma y puede llamar a otro servidor).
+const testHits = new Map();
+function tooManyTests(tenantId, now = Date.now()) {
+    const recent = (testHits.get(tenantId) || []).filter((t) => now - t < 60000);
+    recent.push(now);
+    testHits.set(tenantId, recent);
+    return recent.length > 10;
+}
+
+function testFailure(res, error, next) {
+    if (error?.code && error.statusCode && error.statusCode < 500) {
+        return res.status(error.statusCode).json({ success: false, code: error.code, details: error.details });
+    }
+    return next(error);
+}
+
+exports.testSignature = async (req, res, next) => {
+    try {
+        const tenantId = tenantIdOf(req);
+        if (!tenantId) return res.status(403).json({ success: false, code: "TENANT_SCOPE_REQUIRED" });
+        if (tooManyTests(tenantId)) return res.status(429).json({ success: false, code: "TOO_MANY_TESTS" });
+        const profile = await TenantEcfProfile.findOne({ tenantId }).lean();
+        if (!profile) return res.status(404).json({ success: false, code: "ECF_PROFILE_NOT_FOUND" });
+        const result = await connectivity.runSignatureTest({ profile });
+        return res.json({ success: true, data: result });
+    } catch (error) {
+        return testFailure(res, error, next);
+    }
+};
+
+exports.testSendEcf = async (req, res, next) => {
+    try {
+        const tenantId = tenantIdOf(req);
+        if (!tenantId) return res.status(403).json({ success: false, code: "TENANT_SCOPE_REQUIRED" });
+        if (tooManyTests(tenantId)) return res.status(429).json({ success: false, code: "TOO_MANY_TESTS" });
+        const profile = await TenantEcfProfile.findOne({ tenantId }).lean();
+        if (!profile) return res.status(404).json({ success: false, code: "ECF_PROFILE_NOT_FOUND" });
+        const result = await connectivity.runReceptorSendTest({
+            profile,
+            targetBaseUrl: req.body?.targetBaseUrl,
+            buyerRnc: req.body?.buyerRnc,
+            buyerName: String(req.body?.buyerName || "").slice(0, 150) || null,
+        });
+        return res.json({ success: true, data: result });
+    } catch (error) {
+        return testFailure(res, error, next);
+    }
+};
+
+exports.testSendApproval = async (req, res, next) => {
+    try {
+        const tenantId = tenantIdOf(req);
+        if (!tenantId) return res.status(403).json({ success: false, code: "TENANT_SCOPE_REQUIRED" });
+        if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, code: "INVALID_ID" });
+        if (tooManyTests(tenantId)) return res.status(429).json({ success: false, code: "TOO_MANY_TESTS" });
+        const [profile, received] = await Promise.all([
+            TenantEcfProfile.findOne({ tenantId }).lean(),
+            ReceivedEcf.findOne({ _id: req.params.id, tenantId }).lean(),
+        ]);
+        if (!profile) return res.status(404).json({ success: false, code: "ECF_PROFILE_NOT_FOUND" });
+        if (!received) return res.status(404).json({ success: false, code: "NOT_FOUND" });
+        const result = await connectivity.runApprovalSendTest({ profile, received, targetBaseUrl: req.body?.targetBaseUrl });
+        return res.json({ success: true, data: result });
+    } catch (error) {
+        return testFailure(res, error, next);
+    }
+};

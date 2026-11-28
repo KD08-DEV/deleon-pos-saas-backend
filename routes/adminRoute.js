@@ -255,6 +255,10 @@ router.get("/ecf/sync", ...receptorGuards, ecfOperationsAdmin.getSyncOverview);
 router.post("/ecf/sync/:id/retry", ...receptorGuards, ecfOperationsAdmin.retrySync);
 router.get("/ecf/certification-guide", ...receptorGuards, ecfOperationsAdmin.getCertificationGuide);
 router.post("/ecf/certification-guide/:key", ...receptorGuards, ecfOperationsAdmin.markCertificationStep);
+// Pruebas de firma y de comunicación con otros receptores (sin la DGII).
+router.post("/ecf/test/signature", ...receptorGuards, ecfOperationsAdmin.testSignature);
+router.post("/ecf/test/send-ecf", ...receptorGuards, ecfOperationsAdmin.testSendEcf);
+router.post("/ecf/test/send-approval/:id", ...receptorGuards, ecfOperationsAdmin.testSendApproval);
 
 router.get(
     "/ecf/documents/export",

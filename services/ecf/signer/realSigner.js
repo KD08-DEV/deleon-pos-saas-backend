@@ -304,5 +304,8 @@ module.exports = {
     validateP12CertificateBuffer,
     getSecurityCodeFromSignedXml,
     signXmlWithPem,
+    // Para la prueba de firma (diagnóstico paso a paso).
+    bufferFromSupabaseDownload,
+    extractPrivateKeyAndCertificateFromP12,
     _test: { recordCertificateUse },
 };
