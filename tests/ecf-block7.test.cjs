@@ -185,3 +185,81 @@ test("Borrado de empresa: todo modelo con tenantId se borra o se conserva (ningu
         assert.ok(deletable.has(name) || retained.has(name), `modelo sin clasificar en la purga: ${name}`);
     }
 });
+
+// ---- Guía de certificación y registro de certificados ----
+const { buildSteps, getCertificationGuide, MANUAL_KEYS } = require("../services/ecf/certificationGuide");
+
+const zeroCounts = { preAccepted: 0, certAccepted: 0, certRejected: 0, certTypes: [], certReceived: 0, certApprovals: 0 };
+
+test("Guía: negocio nuevo empieza en 0% y todo pendiente", () => {
+    const g = buildSteps({ environment: "internal_sandbox" }, zeroCounts, new Date("2026-11-28T12:00:00Z"));
+    assert.equal(g.done, 0);
+    assert.equal(g.percent, 0);
+    assert.ok(g.steps.every((s) => s.status === "pending"));
+    assert.deepEqual(g.steps.filter((s) => s.manual).map((s) => s.key).sort(), [...MANUAL_KEYS].sort());
+});
+
+test("Guía: pasos comprobados con datos reales y avisos", () => {
+    const now = new Date("2026-11-28T12:00:00Z");
+    const profile = {
+        environment: "dgii_certification",
+        issuer: { rnc: "131-23456-7", legalName: "Rest SRL", taxAddress: "Calle 1" },
+        certificate: { isActive: true, thumbprint: "AB", subjectName: "JUAN PEREZ", validTo: new Date("2026-12-10T00:00:00Z") },
+        receptor: { enabled: true, publicKey: "k" },
+        certificationChecklist: { adminUser: { doneAt: new Date("2026-11-20T00:00:00Z"), doneBy: "Kevin" } },
+        documentTypes: { e32: { authorizedFrom: 1, authorizedTo: 500 } },
+    };
+    const g = buildSteps(profile, { ...zeroCounts, preAccepted: 3, certAccepted: 20, certRejected: 1, certTypes: ["31", "32"], certReceived: 2 }, now);
+    const by = Object.fromEntries(g.steps.map((s) => [s.key, s]));
+    assert.equal(by.issuer.status, "done");
+    assert.equal(by.certificate.status, "warning", "vence en menos de 30 días");
+    assert.match(by.certificate.detail, /renuévalo/);
+    assert.equal(by.adminUser.status, "done");
+    assert.equal(by.pretest.status, "done");
+    assert.equal(by.receptor.status, "done");
+    assert.equal(by.dataTests.status, "warning", "hay un rechazado en el set");
+    assert.match(by.dataTests.detail, /E31, E32/);
+    assert.equal(by.receptionTests.status, "warning", "recibió pero no aprobó");
+    assert.equal(by.ncfRange.status, "done", "rango cargado");
+    assert.equal(by.production.status, "pending");
+
+    const expired = buildSteps({ certificate: { isActive: true, thumbprint: "X", validTo: new Date("2026-01-01") } }, zeroCounts, now);
+    assert.equal(expired.steps.find((s) => s.key === "certificate").status, "warning");
+});
+
+test("Guía: cuenta e-CF por ambiente con consultas por negocio", async () => {
+    const seen = [];
+    const Docs = {
+        countDocuments: async (q) => { seen.push(q); return q["ecf.environment"] === "dgii_pre_certification" ? 2 : q["ecf.status"] === "rejected" ? 0 : 5; },
+        distinct: async () => ["32", "31"],
+    };
+    const Received = { countDocuments: async () => 1 };
+    const g = await getCertificationGuide({ tenantId: "t1", environment: "dgii_certification" }, { ElectronicTaxDocument: Docs, ReceivedEcf: Received });
+    assert.deepEqual(g.counts, { preAccepted: 2, certAccepted: 5, certRejected: 0, certTypes: ["31", "32"], certReceived: 1, certApprovals: 1 });
+    assert.ok(seen.every((q) => q.tenantId === "t1"));
+});
+
+test("Certificado: firmar registra el uso (fecha, tipo y contador) sin bloquear la firma", async () => {
+    const TenantEcfProfile = require("../models/tenantEcfProfileModel");
+    const { _test } = require("../services/ecf/signer/realSigner");
+    const original = TenantEcfProfile.updateOne;
+    const calls = [];
+    try {
+        TenantEcfProfile.updateOne = (filter, update) => { calls.push({ filter, update }); return Promise.resolve({}); };
+        _test.recordCertificateUse({ tenantId: "t1" }, '<?xml version="1.0"?><ECF><Encabezado/></ECF>');
+        _test.recordCertificateUse({ tenantId: "t1" }, "<SemillaModel><valor>x</valor></SemillaModel>");
+        _test.recordCertificateUse({}, "<ECF/>"); // sin negocio: no registra
+        assert.equal(calls.length, 2);
+        assert.deepEqual(calls[0].filter, { tenantId: "t1" });
+        assert.equal(calls[0].update.$set["certificate.lastUsedFor"], "ECF");
+        assert.equal(calls[1].update.$set["certificate.lastUsedFor"], "SemillaModel");
+        assert.deepEqual(calls[0].update.$inc, { "certificate.useCount": 1 });
+
+        // Si la base de datos falla, la firma no se afecta.
+        TenantEcfProfile.updateOne = () => Promise.reject(new Error("db caída"));
+        assert.doesNotThrow(() => _test.recordCertificateUse({ tenantId: "t1" }, "<ECF/>"));
+        await new Promise((r) => setImmediate(r));
+    } finally {
+        TenantEcfProfile.updateOne = original;
+    }
+});

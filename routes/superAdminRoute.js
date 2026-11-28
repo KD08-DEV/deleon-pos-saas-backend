@@ -180,6 +180,7 @@ router.get("/rnc/import/:id", verifyToken, isSuperAdmin, rncImport.getJob);
 // DGII producción: verificación externa documentada exclusivamente por SuperAdmin.
 const ecfProduction = require("../controllers/superAdminEcfProductionController");
 router.get("/ecf/authorizations", verifyToken, isSuperAdmin, ecfProduction.list);
+router.get("/ecf/certification-progress", verifyToken, isSuperAdmin, ecfProduction.certificationProgress);
 router.get("/ecf/authorizations/:tenantId", verifyToken, isSuperAdmin, ecfProduction.detail);
 router.post("/tenants/:tenantId/ecf/evidence", verifyToken, isSuperAdmin, ecfProduction.evidenceUpload, ecfProduction.uploadEvidence);
 router.get("/tenants/:tenantId/ecf/evidence-url", verifyToken, isSuperAdmin, ecfProduction.evidenceUrl);

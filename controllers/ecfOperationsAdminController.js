@@ -6,6 +6,8 @@ const mongoose = require("mongoose");
 const ElectronicTaxDocument = require("../models/electronicTaxDocumentModel");
 const EcfAnnulment = require("../models/ecfAnnulmentModel");
 const { annulSequences } = require("../services/ecf/operations/ecfAnnulmentService");
+const TenantEcfProfile = require("../models/tenantEcfProfileModel");
+const { getCertificationGuide, MANUAL_KEYS } = require("../services/ecf/certificationGuide");
 
 const PAGE_SIZE = 25;
 const tenantIdOf = (req) => req.scope?.tenantId || req.tenantId || null;
@@ -147,6 +149,43 @@ exports.retrySync = async (req, res, next) => {
         const result = await ElectronicTaxDocument.updateOne(filter, update);
         if (!result.matchedCount) return res.status(409).json({ success: false, code: "NOTHING_TO_RETRY" });
         return res.json({ success: true, data: { kind } });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+// Guía de certificación DGII del negocio (pasos comprobados + pasos marcados a mano).
+exports.getCertificationGuide = async (req, res, next) => {
+    try {
+        const tenantId = tenantIdOf(req);
+        if (!tenantId) return res.status(403).json({ success: false, code: "TENANT_SCOPE_REQUIRED" });
+        const profile = await TenantEcfProfile.findOne({ tenantId }).lean();
+        if (!profile) return res.json({ success: true, data: null });
+        const guide = await getCertificationGuide(profile);
+        res.set("Cache-Control", "private, no-store");
+        return res.json({ success: true, data: guide });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+// Marca o desmarca un paso que se hace en el portal de la DGII.
+exports.markCertificationStep = async (req, res, next) => {
+    try {
+        const tenantId = tenantIdOf(req);
+        if (!tenantId) return res.status(403).json({ success: false, code: "TENANT_SCOPE_REQUIRED" });
+        const key = String(req.params.key || "");
+        if (!MANUAL_KEYS.includes(key)) return res.status(400).json({ success: false, code: "STEP_NOT_MANUAL" });
+        const done = req.body?.done === true;
+        const by = String(req.user?.name || req.user?.email || req.user?._id || "").slice(0, 120) || null;
+        const result = await TenantEcfProfile.updateOne({ tenantId }, {
+            $set: {
+                [`certificationChecklist.${key}.doneAt`]: done ? new Date() : null,
+                [`certificationChecklist.${key}.doneBy`]: done ? by : null,
+            },
+        });
+        if (!result.matchedCount) return res.status(404).json({ success: false, code: "ECF_PROFILE_NOT_FOUND" });
+        return res.json({ success: true, data: { key, done } });
     } catch (error) {
         return next(error);
     }

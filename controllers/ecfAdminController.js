@@ -1046,9 +1046,19 @@ exports.uploadEcfCertificate = async (req, res) => {
         // 4. ACTUALIZAR PERFIL
         // ==========================================
 
+        const previousCertUsage = profile.certificate?.thumbprint ? {
+            thumbprint: profile.certificate.thumbprint,
+            useCount: Number(profile.certificate.useCount || 0),
+        } : null;
+
         profile.certificate = {
             ...(profile.certificate ||
                 {}),
+
+            // Certificado nuevo: el contador de uso empieza de cero.
+            lastUsedAt: null,
+            lastUsedFor: null,
+            useCount: 0,
 
             provider:
                 "supabase",
@@ -1129,6 +1139,25 @@ exports.uploadEcfCertificate = async (req, res) => {
             passwordConfigured:
                 true,
         };
+
+        // Historial del certificado (últimos 50 eventos).
+        profile.certificateHistory = [
+            ...(profile.certificateHistory || []),
+            {
+                action: previousCertUsage ? "REPLACED" : "UPLOADED",
+                at: new Date(),
+                actorId: req.user?._id ? String(req.user._id) : null,
+                actorName: String(req.user?.name || req.user?.email || req.user?.role || "").slice(0, 120) || null,
+                fileName: profile.certificate?.fileName || null,
+                subjectName: profile.certificate?.subjectName || null,
+                serialNumber: profile.certificate?.serialNumber || null,
+                thumbprint: profile.certificate?.thumbprint || null,
+                validFrom: profile.certificate?.validFrom || null,
+                validTo: profile.certificate?.validTo || null,
+                previousThumbprint: previousCertUsage?.thumbprint || null,
+                previousUseCount: previousCertUsage ? previousCertUsage.useCount : null,
+            },
+        ].slice(-50);
 
         // El reemplazo de certificado invalida la verificación vinculada a su huella.
         if (profile.productionApproval?.verifiedAt && !profile.productionApproval?.revokedAt) {

@@ -253,6 +253,8 @@ router.post("/ecf/annulments", ...receptorGuards, ecfOperationsAdmin.createAnnul
 router.get("/ecf/annulments/:id/xml", ...receptorGuards, ecfOperationsAdmin.downloadAnnulmentXml);
 router.get("/ecf/sync", ...receptorGuards, ecfOperationsAdmin.getSyncOverview);
 router.post("/ecf/sync/:id/retry", ...receptorGuards, ecfOperationsAdmin.retrySync);
+router.get("/ecf/certification-guide", ...receptorGuards, ecfOperationsAdmin.getCertificationGuide);
+router.post("/ecf/certification-guide/:key", ...receptorGuards, ecfOperationsAdmin.markCertificationStep);
 
 router.get(
     "/ecf/documents/export",

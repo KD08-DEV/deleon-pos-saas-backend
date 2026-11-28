@@ -357,3 +357,34 @@ exports.revoke = async (req, res) => {
     return reject(res, 500, "ECF_PRODUCTION_REVOCATION_FAILED");
   }
 };
+
+// Avance de certificación DGII de cada cliente (guía por pasos).
+exports.certificationProgress = async (req, res) => {
+  if (!isSuper(req)) return reject(res, 403, "ECF_APPROVAL_SUPERADMIN_ONLY");
+  try {
+    const { getCertificationGuide } = require("../services/ecf/certificationGuide");
+    const profiles = await TenantEcfProfile.find({}).lean();
+    const tenants = await Tenant.find({ tenantId: { $in: profiles.map(p => p.tenantId) } })
+      .select("tenantId name status localization.countryCode").lean();
+    const byId = new Map(tenants.map(t => [t.tenantId, t]));
+    const rows = [];
+    for (const p of profiles) {
+      const t = byId.get(p.tenantId);
+      if (!t || !isDO(t)) continue;
+      const guide = await getCertificationGuide(p);
+      const next = guide.steps.find(s => s.status !== "done") || null;
+      rows.push({
+        tenantId: p.tenantId, company: t.name, tenantStatus: t.status,
+        rnc: p.issuer?.rnc || null, environment: p.environment,
+        percent: guide.percent, done: guide.done, total: guide.total,
+        nextStep: next ? { key: next.key, title: next.title, status: next.status } : null,
+        warnings: guide.steps.filter(s => s.status === "warning").map(s => s.title),
+      });
+    }
+    rows.sort((a, b) => b.percent - a.percent || String(a.company).localeCompare(String(b.company), "es"));
+    return res.json({ success: true, data: rows });
+  } catch (error) {
+    console.error("[ecf certification progress]", error);
+    return reject(res, 500, "ECF_CERTIFICATION_PROGRESS_FAILED");
+  }
+};

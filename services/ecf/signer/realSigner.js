@@ -250,12 +250,33 @@ async function realSignXml({ xml, profile }) {
         .update(signedXml, "utf8")
         .digest("hex");
 
+    recordCertificateUse(profile, xml);
+
     return {
         signedXml,
         hash,
         securityCode,
         certificateInfo,
     };
+}
+
+// Registra el uso del certificado (sin bloquear ni hacer fallar la firma).
+function recordCertificateUse(profile, xml) {
+    const tenantId = profile?.tenantId;
+    if (!tenantId) return;
+    const root = String(xml || "").replace(/^\s*<\?xml[^>]*\?>\s*/, "").match(/^<([A-Za-z_][\w.-]*)/);
+    try {
+        const TenantEcfProfile = require("../../../models/tenantEcfProfileModel");
+        TenantEcfProfile.updateOne(
+            { tenantId },
+            {
+                $set: { "certificate.lastUsedAt": new Date(), "certificate.lastUsedFor": root ? root[1].slice(0, 40) : null },
+                $inc: { "certificate.useCount": 1 },
+            }
+        ).catch((error) => console.warn("[realSignXml] uso de certificado no registrado:", error?.message || error));
+    } catch (error) {
+        console.warn("[realSignXml] uso de certificado no registrado:", error?.message || error);
+    }
 }
 
 function validateP12CertificateBuffer({ p12Buffer, password }) {
@@ -283,4 +304,5 @@ module.exports = {
     validateP12CertificateBuffer,
     getSecurityCodeFromSignedXml,
     signXmlWithPem,
+    _test: { recordCertificateUse },
 };

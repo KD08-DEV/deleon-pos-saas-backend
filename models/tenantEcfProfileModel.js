@@ -242,6 +242,41 @@ const tenantEcfProfileSchema = new mongoose.Schema(
                 type: String,
                 default: null,
             },
+
+            // Uso del certificado para firmar (e-CF, RFCE, acuses, aprobaciones,
+            // anulaciones y semillas). Se reinicia al subir un certificado nuevo.
+            lastUsedAt: { type: Date, default: null },
+            lastUsedFor: { type: String, default: null },
+            useCount: { type: Number, default: 0 },
+        },
+
+        // Historial del certificado: quién lo subió o reemplazó y cuándo
+        // (se guardan los últimos 50 eventos).
+        certificateHistory: [{
+            _id: false,
+            action: { type: String, enum: ["UPLOADED", "REPLACED"], required: true },
+            at: { type: Date, required: true },
+            actorId: { type: String, default: null },
+            actorName: { type: String, default: null },
+            fileName: { type: String, default: null },
+            subjectName: { type: String, default: null },
+            serialNumber: { type: String, default: null },
+            thumbprint: { type: String, default: null },
+            validFrom: { type: Date, default: null },
+            validTo: { type: Date, default: null },
+            previousThumbprint: { type: String, default: null },
+            previousUseCount: { type: Number, default: null },
+        }],
+
+        // Pasos de la certificación ante la DGII que se hacen fuera del sistema
+        // (portal DGII); el negocio los marca al completarlos.
+        certificationChecklist: {
+            adminUser: { doneAt: { type: Date, default: null }, doneBy: { type: String, default: null } },
+            application: { doneAt: { type: Date, default: null }, doneBy: { type: String, default: null } },
+            printedRepresentation: { doneAt: { type: Date, default: null }, doneBy: { type: String, default: null } },
+            urlsRegistered: { doneAt: { type: Date, default: null }, doneBy: { type: String, default: null } },
+            swornStatement: { doneAt: { type: Date, default: null }, doneBy: { type: String, default: null } },
+            ncfRange: { doneAt: { type: Date, default: null }, doneBy: { type: String, default: null } },
         },
 
         documentTypes: {
