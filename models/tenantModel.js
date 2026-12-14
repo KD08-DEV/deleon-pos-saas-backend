@@ -178,6 +178,16 @@ const tenantSchema = new mongoose.Schema(
 
 
         name: { type: String, required: true, trim: true },
+
+        // Tipo de negocio (lo cambia el SuperAdmin). Ajusta el vocabulario de la
+        // interfaz y oculta lo que es solo de restaurante:
+        //  restaurant = restaurante, cafetería, bar (mesas, platos, mesero, propina legal)
+        //  retail     = minimarket, tienda, colmado (cajas, productos, vendedor; sin propina legal)
+        businessType: {
+            type: String,
+            enum: ["restaurant", "retail"],
+            default: "restaurant",
+        },
         // ======================================================
 // LOCALIZACIÓN INTERNACIONAL
 // ======================================================

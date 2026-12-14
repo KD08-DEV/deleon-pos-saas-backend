@@ -105,6 +105,26 @@ router.patch("/tenants/:tenantId/plan", verifyToken, isSuperAdmin, async (req, r
     res.json({ success: true, data: tenant });
 });
 
+// Tipo de negocio: restaurante/cafetería o comercio (minimarket, tienda, colmado).
+// Solo cambia vocabulario y opciones visibles; no toca ventas ni datos existentes.
+router.patch("/tenants/:tenantId/business-type", verifyToken, isSuperAdmin, async (req, res, next) => {
+    try {
+        const { businessType } = req.body || {};
+        if (!["restaurant", "retail"].includes(businessType)) {
+            return res.status(400).json({ success: false, code: "INVALID_BUSINESS_TYPE" });
+        }
+        const tenant = await Tenant.findOneAndUpdate(
+            { tenantId: req.params.tenantId },
+            { $set: { businessType } },
+            { new: true }
+        );
+        if (!tenant) return res.status(404).json({ success: false, message: "Tenant not found" });
+        return res.json({ success: true, data: tenant });
+    } catch (error) {
+        return next(error);
+    }
+});
+
 // Existing businesses: language/timezone can change; changing country after sales requires migration.
 router.patch("/tenants/:tenantId/localization", verifyToken, isSuperAdmin, async (req, res, next) => {
     try {

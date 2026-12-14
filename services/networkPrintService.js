@@ -1,5 +1,12 @@
 const net = require("net");
 
+// Etiquetas impresas según el tipo de negocio del tenant.
+function printLabels(businessType) {
+    return businessType === "retail"
+        ? { table: "Mostrador:", waiter: "Vendedor:", area: "Area:" }
+        : { table: "Mesa:", waiter: "Mesero:", area: "Sala/Area:" };
+}
+
 function safe(value = "") {
     if (value === null || value === undefined) return "";
     return String(value);
@@ -352,6 +359,7 @@ function buildTicketText({
                              showTotals = false,
                              showItemPrices = false,
                              paperSize = "80mm",
+                             businessType = "restaurant",
                          }) {
     const width = getPaperWidth(paperSize);
     const printLocalization =
@@ -366,7 +374,9 @@ function buildTicketText({
     const isProductionCommand =
         normalizedTitle === "BAR" ||
         normalizedTitle === "COCINA" ||
+        normalizedTitle === "PEDIDO" ||
         normalizedTitle === "PRODUCCION";
+    const labels = printLabels(businessType);
 
     const effectiveShowItemPrices =
         isProductionCommand ? false : showItemPrices === true;
@@ -387,10 +397,10 @@ function buildTicketText({
     }
 
     if (orderId) lines.push(twoCols("Orden:", safe(orderId), width));
-    if (mesa !== undefined) lines.push(twoCols("Mesa:", safe(mesa || "N/A"), width));
+    if (mesa !== undefined) lines.push(twoCols(labels.table, safe(mesa || "N/A"), width));
     if (fecha) lines.push(twoCols("Fecha:", safe(fecha), width));
-    if (mesero !== undefined) lines.push(twoCols("Mesero:", safe(mesero || "N/A"), width));
-    if (salaArea !== undefined) lines.push(twoCols("Sala/Area:", safe(salaArea || "N/A"), width));
+    if (mesero !== undefined) lines.push(twoCols(labels.waiter, safe(mesero || "N/A"), width));
+    if (salaArea !== undefined) lines.push(twoCols(labels.area, safe(salaArea || "N/A"), width));
 
     lines.push(hr(width, "-"));
 
@@ -563,6 +573,7 @@ function buildInvoiceText({
                               shippingFee = 0,
                               totalToPay = 0,
                               paperSize = "80mm",
+                              businessType = "restaurant",
                           }) {
     const width = getPaperWidth(paperSize);
     const printLocalization =
@@ -613,9 +624,10 @@ function buildInvoiceText({
 
     if (facturaNo) lines.push(twoCols("Factura:", safe(facturaNo), width));
     if (orderId) lines.push(twoCols("Orden:", safe(orderId), width));
-    if (mesa && mesa !== "N/A") lines.push(twoCols("Mesa:", safe(mesa), width));
-    if (mesero && mesero !== "N/A") lines.push(twoCols("Mesero:", safe(mesero), width));
-    if (salaArea && salaArea !== "N/A") lines.push(twoCols("Sala/Area:", safe(salaArea), width));
+    const invoiceLabels = printLabels(businessType);
+    if (mesa && mesa !== "N/A") lines.push(twoCols(invoiceLabels.table, safe(mesa), width));
+    if (mesero && mesero !== "N/A") lines.push(twoCols(invoiceLabels.waiter, safe(mesero), width));
+    if (salaArea && salaArea !== "N/A") lines.push(twoCols(invoiceLabels.area, safe(salaArea), width));
     if (fechaHora) lines.push(twoCols("Fecha:", safe(fechaHora), width));
 
     if (branchName || emissionPoint) {
@@ -1008,6 +1020,7 @@ function sendToNetworkPrinter({ ip, port = 9100, payload, timeoutMs = 12000 }) {
 }
 
 module.exports = {
+    printLabels,
     buildEscPosText,
     buildTicketText,
     buildInvoiceText,

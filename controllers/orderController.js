@@ -872,7 +872,7 @@ const previewOrderTaxes = async (
                 tenantId,
             })
                 .select(
-                    "taxConfig features localization"
+                    "taxConfig features localization businessType"
                 )
                 .lean();
 
@@ -5251,7 +5251,10 @@ const sendOrderToProduction = async (req, res, next) => {
 
             if (pendingQty <= 0) continue;
 
-            const area = normalizeProductionArea(item?.productionArea || "kitchen");
+            // Comercio: no hay cocina ni bar; todo sale en un solo ticket "PEDIDO".
+            const area = tenant?.businessType === "retail"
+                ? "kitchen"
+                : normalizeProductionArea(item?.productionArea || "kitchen");
 
             if (!pendingByArea[area]) pendingByArea[area] = [];
             pendingByArea[area].push({
@@ -5305,13 +5308,16 @@ const sendOrderToProduction = async (req, res, next) => {
             const areaItems = pendingByArea[area] || [];
 
             const title =
-                area === "bar"
-                    ? "BAR"
-                    : area === "kitchen"
-                        ? "COCINA"
-                        : "PRODUCCION";
+                tenant?.businessType === "retail"
+                    ? "PEDIDO"
+                    : area === "bar"
+                        ? "BAR"
+                        : area === "kitchen"
+                            ? "COCINA"
+                            : "PRODUCCION";
 
             const text = networkPrintService.buildTicketText({
+                businessType: tenant?.businessType,
                 businessName: tenant?.business?.name || tenant?.name || "",
                 rnc: tenant?.business?.rnc || tenant?.fiscal?.rnc || "",
                 address: tenant?.business?.address || "",

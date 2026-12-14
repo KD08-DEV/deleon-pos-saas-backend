@@ -454,8 +454,10 @@ exports.printNetworkTicket = async (req, res) => {
         }));
 
         const normalizedTitle = String(title || "TICKET").trim().toUpperCase();
+        const { businessType } = (await Tenant.findOne({ tenantId }).select("businessType").lean()) || {};
 
         const text = networkPrintService.buildTicketText({
+            businessType,
             businessName: String(businessName || "").trim(),
             rnc: String(rnc || "").trim(),
             address: String(address || "").trim(),
@@ -638,7 +640,9 @@ exports.printNetworkInvoice = async (req, res) => {
             };
         });
 
+        const { businessType } = (await Tenant.findOne({ tenantId }).select("businessType").lean()) || {};
         const text = networkPrintService.buildInvoiceText({
+            businessType,
             businessName: String(body.businessName || "").trim(),
             rnc: String(body.rnc || "").trim(),
             address: String(body.address || "").trim(),

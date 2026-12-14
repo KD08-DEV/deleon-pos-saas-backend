@@ -14,8 +14,8 @@ router.get("/:tenantId", verifyToken, tenantMiddleware, async (req, res, next) =
         const adminLike = ["Owner", "Admin"].includes(req.scope.membership.role);
         // Explicit allowlist keeps fiscal credentials and internal tenant state out of staff responses.
         const fields = adminLike
-            ? "tenantId name plan status localization business features fiscal taxConfig taxIdentity printing"
-            : "tenantId name plan status localization business features taxConfig printing";
+            ? "tenantId name businessType plan status localization business features fiscal taxConfig taxIdentity printing"
+            : "tenantId name businessType plan status localization business features taxConfig printing";
         const tenant = await Tenant.findOne({ tenantId: req.tenantId }).select(fields).lean();
         if (!tenant) return res.status(404).json({ message: "Tenant not found" });
         return res.json({ success: true, data: tenant });

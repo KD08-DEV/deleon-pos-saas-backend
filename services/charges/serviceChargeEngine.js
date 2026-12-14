@@ -138,6 +138,8 @@ function calculateServiceCharges({
         config.charges
         ) {
         if (charge.code === "LEGAL_TIP" && legalTipEnabled === false) continue;
+        // Comercios (minimarket, tienda, colmado) no cobran propina legal.
+        if (charge.code === "LEGAL_TIP" && tenant?.businessType === "retail") continue;
         if (
             charge.active !==
             true
