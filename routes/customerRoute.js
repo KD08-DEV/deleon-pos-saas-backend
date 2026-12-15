@@ -8,6 +8,10 @@ router.use(verifyToken,tenantMiddleware);
 const scope=req=>({tenantId:req.tenantId,clientId:req.clientId||'default'});
 const error=(e,res,next)=>{if(e.code===11000)return res.status(409).json({success:false,code:'PHONE_ALREADY_EXISTS'});if(e.status)return res.status(e.status).json({success:false,code:e.message});return next(e);};
 router.get('/access',(req,res)=>res.json({canDelete:Boolean(req.tenantId)&&['Owner','Admin'].includes(req.scope?.membership?.role)}));
+// Duplicados: ver grupos y unificarlos (solo dueño o administrador).
+const {findDuplicates,mergeCustomers}=require('../services/customers/customerDuplicates');
+router.get('/duplicates',requireRole('Owner','Admin'),async(req,res,next)=>{try{const s=scope(req);if(!s.tenantId)return res.status(403).json({code:'TENANT_REQUIRED'});return res.json({success:true,data:await findDuplicates(s)});}catch(e){return error(e,res,next);}});
+router.post('/merge',requireRole('Owner','Admin'),async(req,res,next)=>{try{const s=scope(req);if(!s.tenantId)return res.status(403).json({code:'TENANT_REQUIRED'});return res.json({success:true,data:await mergeCustomers({...s,keepId:req.body?.keepId,mergeIds:req.body?.mergeIds})});}catch(e){return error(e,res,next);}});
 router.get('/',async(req,res,next)=>{try{
  const s=scope(req);if(!s.tenantId)return res.status(403).json({code:'TENANT_REQUIRED'});
  const q=normalizeName(req.query.q),rawLimit=Number(req.query.limit),limit=Number.isFinite(rawLimit)&&rawLimit>0?Math.min(rawLimit,50):20;

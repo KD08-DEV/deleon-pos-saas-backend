@@ -241,6 +241,16 @@ const customerSchema =
                 type: Boolean,
                 default: true,
             },
+
+            // Unificación de duplicados: el cliente repetido queda desactivado y
+            // apunta al que se conservó (su historial se movió a ese cliente).
+            mergedInto: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: "Customer",
+                default: null,
+            },
+            mergedAt: { type: Date, default: null },
+            mergedPhone: { type: String, default: "" },
         },
         {
             timestamps: true,
