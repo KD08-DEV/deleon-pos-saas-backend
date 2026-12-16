@@ -69,21 +69,30 @@ function allocateRemaining(lots = [], stockCurrent = 0) {
     return out;
 }
 
-function expiryStatus(expiresAt, alertDays, now = new Date()) {
-    if (!expiresAt) return "no_expiry";
-    const diffDays = (new Date(expiresAt).getTime() - now.getTime()) / DAY_MS;
-    if (diffDays < 0) return "expired";
-    if (diffDays <= alertDays) return "expiring";
+// Días de calendario entre hoy (en la zona del negocio) y el día de vencimiento.
+// La fecha se guarda a mediodía UTC, así que su YMD en UTC es el día elegido.
+function calendarDaysLeft(expiresAt, todayYMD) {
+    if (!expiresAt) return null;
+    const expiryYMD = new Date(expiresAt).toISOString().slice(0, 10);
+    const today = todayYMD || new Date().toISOString().slice(0, 10);
+    return Math.round((Date.parse(`${expiryYMD}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS);
+}
+
+function expiryStatus(expiresAt, alertDays, todayYMD) {
+    const daysLeft = calendarDaysLeft(expiresAt, todayYMD);
+    if (daysLeft === null) return "no_expiry";
+    if (daysLeft < 0) return "expired";
+    if (daysLeft <= alertDays) return "expiring";
     return "ok";
 }
 
-function decorateLots(lots, dish, now = new Date()) {
+function decorateLots(lots, dish, todayYMD = null) {
     const alertDays = num(dish?.expiryAlertDays, DEFAULT_EXPIRY_ALERT_DAYS);
     const remaining = allocateRemaining(lots, dish?.stockCurrent);
     return lots.map((lot) => {
         const qtyRemaining = remaining.get(String(lot._id)) ?? 0;
-        const status = qtyRemaining > 0 ? expiryStatus(lot.expiresAt, alertDays, now) : (lot.discardedAt ? "discarded" : "consumed");
-        const daysLeft = lot.expiresAt ? Math.ceil((new Date(lot.expiresAt).getTime() - now.getTime()) / DAY_MS) : null;
+        const status = qtyRemaining > 0 ? expiryStatus(lot.expiresAt, alertDays, todayYMD) : (lot.discardedAt ? "discarded" : "consumed");
+        const daysLeft = calendarDaysLeft(lot.expiresAt, todayYMD);
         return { ...lot, qtyRemaining, status, daysLeft, alertDays };
     });
 }
@@ -95,5 +104,6 @@ module.exports = {
     createLotForPurchase,
     allocateRemaining,
     expiryStatus,
+    calendarDaysLeft,
     decorateLots,
 };

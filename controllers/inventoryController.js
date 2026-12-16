@@ -9,6 +9,8 @@ const InventoryMovement = require("../models/inventoryMovementModel");
 const MermaBatch = require("../models/mermaBatchModel");
 const InventoryLot = require("../models/inventoryLotModel");
 const lotTracking = require("../services/inventory/lotTracking");
+const Tenant = require("../models/tenantModel");
+const { getTenantTimezone, getTodayYMDInTimeZone } = require("../utils/timezone");
 const { hasPermission } = require("../middlewares/requirePermission");
 function getCurrentRole(req) {
     return (
@@ -1598,9 +1600,12 @@ async function loadDecoratedLots({ tenantId, clientId, itemIds = null, limitPerI
         if (list.length < limitPerItem) list.push(lot);
     }
 
+    const tenant = await Tenant.findOne({ tenantId }).select("localization.timezone").lean();
+    const todayYMD = getTodayYMDInTimeZone(getTenantTimezone(tenant));
+
     const lotsByItem = new Map();
     for (const dish of dishes) {
-        lotsByItem.set(String(dish._id), lotTracking.decorateLots(grouped.get(String(dish._id)) || [], dish));
+        lotsByItem.set(String(dish._id), lotTracking.decorateLots(grouped.get(String(dish._id)) || [], dish, todayYMD));
     }
     return { dishes, lotsByItem };
 }
