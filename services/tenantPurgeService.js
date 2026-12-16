@@ -6,7 +6,7 @@ const Tenant = require("../models/tenantModel");
 const TENANT_MODELS = [
     "accountReceivableModel", "cashSessionModel", "clientModel", "customerModel",
     "dish", "ecfEmissionAttemptModel", "expenseCategoryModel", "expenseModel",
-    "inventoryCategoryModel", "inventoryMovementModel", "invoiceModel", "membershipModel",
+    "inventoryCategoryModel", "inventoryLotModel", "inventoryMovementModel", "invoiceModel", "membershipModel",
     "mermaBatchModel", "orderCorrectionAdjustmentModel", "orderModel", "paymentModel",
     "payrollRunModel", "printerModel", "purchaseModel", "registerModel", "supplierModel",
     "supplierPaymentModel", "tableModel", "tenantEcfProfileModel", "tenantModel",

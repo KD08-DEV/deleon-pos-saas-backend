@@ -78,7 +78,7 @@ async function buildCandidate(req,order,tenant,session){
   if(!input.length||input.length>80)throw bad("INVALID_ITEMS");
   const rawIds=input.map(x=>String(x.dishId||""));
   if(rawIds.some(id=>!mongoose.isValidObjectId(id)))throw bad("DISH_ID_REQUIRED");
-  const dishesQuery=Dish.find({...dishScope(req),_id:{$in:rawIds}}).select("_id name category price productionArea customization recipe taxId taxIncludedOverride inventoryType isInventoryItem inventoryCategoryId allowNegativeStock stockCurrent avgCost lastCost").lean();
+  const dishesQuery=Dish.find({...dishScope(req),_id:{$in:rawIds}}).select("_id name category price productionArea customization recipe taxId taxIncludedOverride serviceChargeMode serviceChargeIds inventoryType isInventoryItem inventoryCategoryId allowNegativeStock stockCurrent avgCost lastCost").lean();
   const dishes=await(session?dishesQuery.session(session):dishesQuery);
   const dishMap=new Map(dishes.map(d=>[String(d._id),d]));
   const oldLines=new Map((order.items||[]).map(x=>[String(x.lineId),x.toObject?x.toObject():x]));
@@ -98,7 +98,7 @@ async function buildCandidate(req,order,tenant,session){
     const availableTaxes=tenant?.taxConfig?.taxes||[];
     if(requestedTaxId && availableTaxes.length && !availableTaxes.some(t=>String(t.id)===String(requestedTaxId)&&t.active!==false))throw bad("ITEM_TAX_NOT_ACTIVE",400);
     const taxIncluded=typeof line.taxIncludedOverride==="boolean"?line.taxIncludedOverride:(typeof dish.taxIncludedOverride==="boolean"?dish.taxIncludedOverride:null);
-    normalized.push({lineId,dishId:dish._id,name:dish.name,category:dish.category||"",presentation:String(line.presentation||"Regular").slice(0,100),productionArea:dish.productionArea||"kitchen",qtyType:line.qtyType==="weight"?"weight":"unit",weightUnit:line.weightUnit==="kg"?"kg":"lb",quantity:qty,unitPrice,price:round(unitPrice*qty),addons,modifiers:Array.isArray(line.modifiers)?line.modifiers.slice(0,25):[],note:String(line.note||"").slice(0,500),taxId:requestedTaxId||null,taxIncludedOverride:taxIncluded,printedQty:old&&JSON.stringify(old.addons||[])===JSON.stringify(addons)&&old.quantity===qty&&JSON.stringify(old.modifiers||[])===JSON.stringify(line.modifiers||[])&&String(old.note||"")===String(line.note||"").slice(0,500)&&String(old.presentation||"Regular")===String(line.presentation||"Regular").slice(0,100)?old.printedQty||0:0});
+    normalized.push({lineId,dishId:dish._id,name:dish.name,category:dish.category||"",presentation:String(line.presentation||"Regular").slice(0,100),productionArea:dish.productionArea||"kitchen",qtyType:line.qtyType==="weight"?"weight":"unit",weightUnit:line.weightUnit==="kg"?"kg":"lb",quantity:qty,unitPrice,price:round(unitPrice*qty),addons,modifiers:Array.isArray(line.modifiers)?line.modifiers.slice(0,25):[],note:String(line.note||"").slice(0,500),taxId:requestedTaxId||null,taxIncludedOverride:taxIncluded,serviceChargeMode:dish.serviceChargeMode==="CUSTOM"?"CUSTOM":"ALL",serviceChargeIds:dish.serviceChargeMode==="CUSTOM"&&Array.isArray(dish.serviceChargeIds)?dish.serviceChargeIds.map(String):[],printedQty:old&&JSON.stringify(old.addons||[])===JSON.stringify(addons)&&old.quantity===qty&&JSON.stringify(old.modifiers||[])===JSON.stringify(line.modifiers||[])&&String(old.note||"")===String(line.note||"").slice(0,500)&&String(old.presentation||"Regular")===String(line.presentation||"Regular").slice(0,100)?old.printedQty||0:0});
   }
   const existing=order.bills?.toObject?order.bills.toObject():order.bills||{};
   const incoming=p.bills||{};

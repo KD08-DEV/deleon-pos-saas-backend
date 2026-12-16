@@ -100,6 +100,24 @@ const dishSchema = new mongoose.Schema(
             type: Boolean,
             default: null,
         },
+        // ======================================================
+// CARGOS POR SERVICIO / PROPINA LEGAL APLICABLES
+// ======================================================
+//
+// ALL    = aplican todos los cargos activos (comportamiento anterior)
+// CUSTOM = solo aplican los cargos de serviceChargeIds
+//          (lista vacía = no aplica ningún cargo a este producto)
+// ======================================================
+
+        serviceChargeMode: {
+            type: String,
+            enum: ["ALL", "CUSTOM"],
+            default: "ALL",
+        },
+        serviceChargeIds: {
+            type: [String],
+            default: [],
+        },
         imageUrl: { type: String, default: "" },
 
         productionArea: {
@@ -159,6 +177,10 @@ const dishSchema = new mongoose.Schema(
         // Stock y costos
         stockCurrent: { type: Number, default: null },
         stockMin: { type: Number, default: null },
+        // Vencimiento: días de vida por defecto al darle entrada (0/null = no vence)
+        shelfLifeDays: { type: Number, default: null, min: 0 },
+        // Avisar cuando falten estos días o menos para vencer
+        expiryAlertDays: { type: Number, default: 2, min: 0 },
         lastCost: { type: Number, default: null },
         avgCost: { type: Number, default: null },
 

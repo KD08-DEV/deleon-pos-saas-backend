@@ -50,6 +50,21 @@ router.get(
 );
 
 router.get(
+    "/lots",
+    inventoryController.listLots
+);
+
+router.get(
+    "/expiring",
+    inventoryController.expiringLots
+);
+
+router.get(
+    "/alerts",
+    inventoryController.inventoryAlerts
+);
+
+router.get(
     "/consumption",
     inventoryController.consumption
 );
@@ -109,6 +124,12 @@ router.patch(
 router.post(
     "/movements",
     inventoryController.createMovement
+);
+
+// Descartar lo que queda de un lote vencido (registra merma)
+router.post(
+    "/lots/:id/discard",
+    inventoryController.discardLot
 );
 
 // Yield / rendimiento sigue solo Owner/Admin

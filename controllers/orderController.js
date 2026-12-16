@@ -482,7 +482,7 @@ async function hydrateOrderItems({ items, tenantId, clientId, currentItems = [] 
                 : { clientId }),
         })
             .select(
-                "_id productionArea taxId taxIncludedOverride"
+                "_id productionArea taxId taxIncludedOverride serviceChargeMode serviceChargeIds"
             )
             .lean()
         : [];
@@ -578,6 +578,12 @@ async function hydrateOrderItems({ items, tenantId, clientId, currentItems = [] 
                     ? authoritativeDish
                         .taxIncludedOverride
                     : null,
+            serviceChargeMode:
+                authoritativeDish?.serviceChargeMode === "CUSTOM" ? "CUSTOM" : "ALL",
+            serviceChargeIds:
+                authoritativeDish?.serviceChargeMode === "CUSTOM" && Array.isArray(authoritativeDish?.serviceChargeIds)
+                    ? authoritativeDish.serviceChargeIds.map(String)
+                    : [],
             printedQty:
                 Math.max(
                     0,
@@ -3059,9 +3065,17 @@ const updateOrder = async (req, res, next) => {
 // IMPORTANTE: current debe existir antes de leer current.items, current.paymentMethod, etc.
         const current = await Order.findOne(orderScope);
         if (!current) return next(createHttpError(404, "Order not found!"));
-        await require("../services/orders/tableOrderAccess").assertActiveTableOrder({
-            order: current, Table, tenantId, clientId, incoming: req.body || {},
-        });
+        // Cancelar una orden ya completada cuya mesa fue liberada: es un cambio
+        // de estado puro (no reutiliza la mesa), así que no exigimos mesa activa.
+        const CANCEL_ONLY_KEYS = new Set(["orderStatus", "statusHistory", "lastStatusChangeAt", "registerId", "orderNote", "inventoryReturnConfirmed"]);
+        const isCancelOnlyRequest =
+            normalizeOrderStatus(req.body?.orderStatus) === "Cancelado" &&
+            Object.keys(req.body || {}).every((key) => CANCEL_ONLY_KEYS.has(key));
+        if (!isCancelOnlyRequest) {
+            await require("../services/orders/tableOrderAccess").assertActiveTableOrder({
+                order: current, Table, tenantId, clientId, incoming: req.body || {},
+            });
+        }
         // Reject a stale write if release/move committed after the initial read.
         const writeOrderScope = { ...orderScope, ...(current.updatedAt ? { updatedAt: current.updatedAt } : {}) };
 

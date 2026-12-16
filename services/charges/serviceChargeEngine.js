@@ -91,6 +91,30 @@ function getServiceChargeConfig(
     };
 }
 
+function itemAllowsCharge(item, chargeId) {
+    if (item?.serviceChargeMode !== "CUSTOM") return true;
+    const ids = Array.isArray(item?.serviceChargeIds) ? item.serviceChargeIds.map(String) : [];
+    return ids.includes(String(chargeId));
+}
+
+function itemNetBase(item) {
+    const taxable = item?.taxSnapshot?.taxableBase;
+    if (taxable !== undefined && taxable !== null && Number.isFinite(Number(taxable))) return Number(taxable);
+    return Number(item?.price || 0) - Number(item?.discountAmount || 0);
+}
+
+function eligibleItemsBase(items = [], charge) {
+    return round2(
+        (Array.isArray(items) ? items : [])
+            .filter((item) => itemAllowsCharge(item, charge.id))
+            .reduce((sum, item) => sum + (
+                charge.calculationBase === "AFTER_TAX"
+                    ? Number(item?.lineTotalWithTax || 0)
+                    : itemNetBase(item)
+            ), 0)
+    );
+}
+
 function calculateServiceCharges({
                                      tenant,
                                      taxResult,
@@ -114,6 +138,11 @@ function calculateServiceCharges({
     }
 
     const breakdown = [];
+    // Si algún producto define sus propios cargos, la base de cada cargo
+    // se arma solo con los productos donde ese cargo aplica.
+    const hasItemRestrictions =
+        Array.isArray(taxResult.items) &&
+        taxResult.items.some((item) => item?.serviceChargeMode === "CUSTOM");
     const normalizedOrderSource =
         String(
             orderSource ||
@@ -156,7 +185,11 @@ function calculateServiceCharges({
         }
 
         let baseAmount =
-            charge.calculationBase ===
+            hasItemRestrictions
+                // Cargos por producto: base solo con los productos donde aplica el cargo
+                // (misma base neta sin ITBIS que el cálculo general).
+                ? eligibleItemsBase(taxResult.items, charge)
+                : charge.calculationBase ===
             "AFTER_TAX"
                 ? Number(
                     taxResult
@@ -298,5 +331,6 @@ function calculateServiceCharges({
 
 module.exports = {
     calculateServiceCharges,
+    itemAllowsCharge,
     getServiceChargeConfig,
 };

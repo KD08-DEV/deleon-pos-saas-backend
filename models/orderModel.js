@@ -205,6 +205,9 @@ const itemSchema = new mongoose.Schema(
             type: Boolean,
             default: null,
         },
+        // Cargos aplicables copiados del producto.
+        serviceChargeMode: { type: String, enum: ["ALL", "CUSTOM"], default: "ALL" },
+        serviceChargeIds: { type: [String], default: [] },
         qtyType: { type: String, enum: ["unit", "weight"], default: "unit" },
         weightUnit: { type: String, enum: ["lb", "kg"], default: "lb" },
 

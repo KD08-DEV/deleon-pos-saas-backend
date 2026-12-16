@@ -83,6 +83,30 @@ async function getTenantPlanContext(tenantId) {
     };
 }
 
+// ======================================================
+// CARGOS POR SERVICIO APLICABLES AL PRODUCTO
+// ======================================================
+// undefined => el frontend no lo envió (no modificar)
+async function normalizeDishServiceChargeRule({ tenantId, mode, ids }) {
+    if (mode === undefined && ids === undefined) return undefined;
+
+    const normalizedMode = String(mode || "ALL").trim().toUpperCase() === "CUSTOM" ? "CUSTOM" : "ALL";
+    if (normalizedMode === "ALL") return { mode: "ALL", ids: [] };
+
+    let rawIds = ids;
+    if (typeof rawIds === "string") {
+        try { rawIds = JSON.parse(rawIds); } catch { rawIds = rawIds.split(","); }
+    }
+    const requested = [...new Set((Array.isArray(rawIds) ? rawIds : []).map((v) => String(v || "").trim()).filter(Boolean))];
+
+    const tenant = await Tenant.findOne({ tenantId }).select("features.serviceCharges").lean();
+    const known = new Set(((tenant?.features?.serviceCharges?.charges) || []).map((c) => String(c?.id || "")));
+    if (requested.some((id) => !known.has(id))) {
+        throw createHttpError(400, "SERVICE_CHARGE_NOT_FOUND");
+    }
+    return { mode: "CUSTOM", ids: requested };
+}
+
 async function normalizeDishTaxId({
                                       tenantId,
                                       taxId,
@@ -473,6 +497,8 @@ exports.addDish = async (req, res, next) => {
             category,
             taxId,
             taxIncludedOverride,
+            serviceChargeMode,
+            serviceChargeIds,
             inventoryCategoryId,
             productionArea,
             customizationEnabled,
@@ -504,6 +530,13 @@ exports.addDish = async (req, res, next) => {
             normalizeTaxIncludedOverride(
                 taxIncludedOverride
             );
+
+        const normalizedServiceChargeRule =
+            await normalizeDishServiceChargeRule({
+                tenantId: req.user?.tenantId,
+                mode: serviceChargeMode,
+                ids: serviceChargeIds,
+            });
 
         // inventoryCategoryId (si viene)
 // Flags base (evita usar variables antes de declararlas)
@@ -667,6 +700,8 @@ exports.addDish = async (req, res, next) => {
             });
         await validateCustomization(customization,{tenantId,clientId:req.clientId||"default"});
         const newDish = await Dish.create({
+            serviceChargeMode: normalizedServiceChargeRule?.mode || "ALL",
+            serviceChargeIds: normalizedServiceChargeRule?.ids || [],
             taxId:
                 isInv
                     ? null
@@ -920,6 +955,8 @@ exports.updateDish = async (req, res, next) => {
 
             taxId,
             taxIncludedOverride,
+            serviceChargeMode,
+            serviceChargeIds,
 
             productionArea,
             sellMode,
@@ -985,6 +1022,13 @@ exports.updateDish = async (req, res, next) => {
             normalizeTaxIncludedOverride(
                 taxIncludedOverride
             );
+
+        const normalizedServiceChargeRule =
+            await normalizeDishServiceChargeRule({
+                tenantId: req.user?.tenantId,
+                mode: serviceChargeMode,
+                ids: serviceChargeIds,
+            });
 
 
         const requestedInventoryType =
@@ -1201,6 +1245,10 @@ exports.updateDish = async (req, res, next) => {
                 dish.isInventoryItem
                     ? null
                     : normalizedTaxIncludedOverride;
+        }
+        if (normalizedServiceChargeRule !== undefined) {
+            dish.serviceChargeMode = normalizedServiceChargeRule.mode;
+            dish.serviceChargeIds = normalizedServiceChargeRule.ids;
         }
         // Compatibilidad: al editar un plato legacy se normaliza a la sede principal.
         if (!dish.clientId && (req.clientId || "default") === "default") dish.clientId = "default";

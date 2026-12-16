@@ -7,6 +7,8 @@ const Order = require("../models/orderModel");
 const Dish = require("../models/dish");
 const InventoryMovement = require("../models/inventoryMovementModel");
 const MermaBatch = require("../models/mermaBatchModel");
+const InventoryLot = require("../models/inventoryLotModel");
+const lotTracking = require("../services/inventory/lotTracking");
 const { hasPermission } = require("../middlewares/requirePermission");
 function getCurrentRole(req) {
     return (
@@ -416,7 +418,12 @@ exports.createItem = async (req, res, next) => {
             supplierId,
             inventoryType,
             allowNegativeStock,
+            shelfLifeDays,
+            expiryAlertDays,
         } = req.body || {};
+        const normalizedShelfLife = Number(shelfLifeDays) > 0 ? Math.round(Number(shelfLifeDays)) : null;
+        const normalizedAlertDays = Number.isFinite(Number(expiryAlertDays)) && Number(expiryAlertDays) >= 0 && expiryAlertDays !== "" && expiryAlertDays !== null
+            ? Math.round(Number(expiryAlertDays)) : 2;
 
         // 1) Habilitar plato existente como inventario (sin duplicar)
         if (existingDishId) {
@@ -474,6 +481,8 @@ exports.createItem = async (req, res, next) => {
                     dish.stockCurrent = 0;
                 }
 
+                if (shelfLifeDays !== undefined) dish.shelfLifeDays = normalizedShelfLife;
+                if (expiryAlertDays !== undefined) dish.expiryAlertDays = normalizedAlertDays;
                 if (stockMin !== undefined) {
                     dish.stockMin = Number(stockMin || 0);
                 } else if (!Number.isFinite(Number(dish.stockMin))) {
@@ -546,6 +555,8 @@ exports.createItem = async (req, res, next) => {
             unit,
             stockCurrent: 0,
             stockMin: Number(stockMin || 0),
+            shelfLifeDays: normalizedShelfLife,
+            expiryAlertDays: normalizedAlertDays,
             lastCost,
             avgCost,
             tenantId,
@@ -580,6 +591,14 @@ exports.updateItem = async (req, res, next) => {
             patch.unit = ["unidad", "lb", "kg"].includes(String(req.body.unit)) ? String(req.body.unit) : "unidad";
         }
         if (req.body.stockMin !== undefined) patch.stockMin = Number(req.body.stockMin || 0);
+        if (req.body.shelfLifeDays !== undefined) {
+            const days = Number(req.body.shelfLifeDays);
+            patch.shelfLifeDays = req.body.shelfLifeDays === null || req.body.shelfLifeDays === "" || !(days > 0) ? null : Math.round(days);
+        }
+        if (req.body.expiryAlertDays !== undefined) {
+            const days = Number(req.body.expiryAlertDays);
+            patch.expiryAlertDays = Number.isFinite(days) && days >= 0 ? Math.round(days) : 2;
+        }
 
         if (req.body.lastCost !== undefined) patch.lastCost = req.body.lastCost === null ? null : Number(req.body.lastCost);
         if (req.body.avgCost !== undefined) patch.avgCost = req.body.avgCost === null ? null : Number(req.body.avgCost);
@@ -693,9 +712,14 @@ exports.createMovement = async (req, res, next) => {
             sourceType,
             sourceId,
             idempotencyKey,
+            expiresAt,
+            lotCode,
         } = req.body || {};
 
         const cleanKey = cleanIdempotencyKey(idempotencyKey);
+        if (String(type || "").trim() === "purchase" && lotTracking.parseDateInput(expiresAt) === undefined) {
+            return next(createHttpError(400, "INVALID_EXPIRES_AT"));
+        }
 
         const t = String(type || "").trim();
         if (!["purchase", "sale", "waste", "adjust", "transfer", "conversion"].includes(t)) {
@@ -765,6 +789,23 @@ exports.createMovement = async (req, res, next) => {
                 session,
             });
 
+            // Cada entrada queda registrada como lote (con su vencimiento).
+            if (t === "purchase" && !out.duplicated && out.movement) {
+                out.lot = await lotTracking.createLotForPurchase({
+                    tenantId,
+                    clientId,
+                    dish: out.dish,
+                    movement: out.movement,
+                    qty: q,
+                    unitCost,
+                    expiresAt,
+                    lotCode,
+                    note,
+                    userId,
+                    session,
+                });
+            }
+
             return out;
         });
 
@@ -773,6 +814,7 @@ exports.createMovement = async (req, res, next) => {
             duplicated: Boolean(result.duplicated),
             movement: result.movement,
             item: result.dish,
+            lot: result.lot || null,
         });
     } catch (e) {
         if (isDuplicateKeyError(e)) {
@@ -1521,3 +1563,221 @@ exports.processYield = async (req, res, next) => {
 
 
 
+
+
+// ======================================================
+// LOTES / VENCIMIENTOS / ALERTAS
+// ======================================================
+
+async function loadDecoratedLots({ tenantId, clientId, itemIds = null, limitPerItem = 200 }) {
+    const dishFilter = {
+        tenantId,
+        clientId,
+        isArchived: { $ne: true },
+        $or: stockManagedOrLegacyFilter(),
+    };
+    if (itemIds) dishFilter._id = { $in: itemIds };
+    const dishes = await Dish.find(dishFilter)
+        .select("_id name unit stockCurrent stockMin shelfLifeDays expiryAlertDays")
+        .lean();
+    if (!dishes.length) return { dishes: [], lotsByItem: new Map() };
+
+    const lots = await InventoryLot.find({
+        tenantId,
+        clientId,
+        itemId: { $in: dishes.map((d) => d._id) },
+    })
+        .sort({ receivedAt: -1 })
+        .lean();
+
+    const grouped = new Map();
+    for (const lot of lots) {
+        const key = String(lot.itemId);
+        if (!grouped.has(key)) grouped.set(key, []);
+        const list = grouped.get(key);
+        if (list.length < limitPerItem) list.push(lot);
+    }
+
+    const lotsByItem = new Map();
+    for (const dish of dishes) {
+        lotsByItem.set(String(dish._id), lotTracking.decorateLots(grouped.get(String(dish._id)) || [], dish));
+    }
+    return { dishes, lotsByItem };
+}
+
+// GET /api/inventory/lots?itemId=   (historial de entradas con vencimiento)
+exports.listLots = async (req, res, next) => {
+    try {
+        const { tenantId, clientId } = getScope(req);
+        if (!tenantId) return next(createHttpError(401, "TENANT_NOT_FOUND"));
+        const { itemId } = req.query || {};
+        if (itemId && !isObjId(itemId)) return next(createHttpError(400, "INVALID_ITEM_ID"));
+
+        const { dishes, lotsByItem } = await loadDecoratedLots({
+            tenantId,
+            clientId,
+            itemIds: itemId ? [itemId] : null,
+        });
+
+        const lots = [];
+        for (const dish of dishes) {
+            for (const lot of lotsByItem.get(String(dish._id)) || []) {
+                lots.push({ ...lot, itemName: dish.name, unit: dish.unit });
+            }
+        }
+        lots.sort((a, b) => new Date(b.receivedAt) - new Date(a.receivedAt));
+        return res.json({ lots });
+    } catch (e) {
+        next(e);
+    }
+};
+
+function buildExpiryAlerts(dishes, lotsByItem) {
+    const out = [];
+    for (const dish of dishes) {
+        for (const lot of lotsByItem.get(String(dish._id)) || []) {
+            if (lot.status !== "expired" && lot.status !== "expiring") continue;
+            out.push({
+                lotId: lot._id,
+                itemId: dish._id,
+                itemName: dish.name,
+                unit: dish.unit,
+                qtyRemaining: lot.qtyRemaining,
+                receivedAt: lot.receivedAt,
+                expiresAt: lot.expiresAt,
+                daysLeft: lot.daysLeft,
+                status: lot.status,
+                lotCode: lot.lotCode,
+            });
+        }
+    }
+    return out.sort((a, b) => new Date(a.expiresAt) - new Date(b.expiresAt));
+}
+
+// GET /api/inventory/expiring
+exports.expiringLots = async (req, res, next) => {
+    try {
+        const { tenantId, clientId } = getScope(req);
+        if (!tenantId) return next(createHttpError(401, "TENANT_NOT_FOUND"));
+        const { dishes, lotsByItem } = await loadDecoratedLots({ tenantId, clientId });
+        return res.json({ items: buildExpiryAlerts(dishes, lotsByItem) });
+    } catch (e) {
+        next(e);
+    }
+};
+
+// GET /api/inventory/alerts   (campanita: stock bajo + vencimientos)
+exports.inventoryAlerts = async (req, res, next) => {
+    try {
+        const { tenantId, clientId } = getScope(req);
+        if (!tenantId) return next(createHttpError(401, "TENANT_NOT_FOUND"));
+
+        const lowStockItems = await Dish.find({
+            tenantId,
+            clientId,
+            $or: stockManagedOrLegacyFilter(),
+            isArchived: false,
+            stockMin: { $ne: null },
+            $expr: { $lte: ["$stockCurrent", "$stockMin"] },
+        })
+            .select("_id name unit stockCurrent stockMin")
+            .sort({ stockCurrent: 1 })
+            .limit(100)
+            .lean();
+
+        const { dishes, lotsByItem } = await loadDecoratedLots({ tenantId, clientId });
+        const expiry = buildExpiryAlerts(dishes, lotsByItem);
+
+        const alerts = [
+            ...expiry.map((e) => ({
+                id: `expiry:${e.lotId}`,
+                kind: e.status === "expired" ? "expired" : "expiring",
+                severity: e.status === "expired" ? "critical" : "warning",
+                itemId: e.itemId,
+                itemName: e.itemName,
+                unit: e.unit,
+                qty: e.qtyRemaining,
+                expiresAt: e.expiresAt,
+                receivedAt: e.receivedAt,
+                daysLeft: e.daysLeft,
+                lotId: e.lotId,
+                lotCode: e.lotCode,
+            })),
+            ...lowStockItems.map((d) => ({
+                id: `low:${d._id}:${Number(d.stockCurrent || 0)}`,
+                kind: Number(d.stockCurrent || 0) <= 0 ? "out_of_stock" : "low_stock",
+                severity: Number(d.stockCurrent || 0) <= 0 ? "critical" : "warning",
+                itemId: d._id,
+                itemName: d.name,
+                unit: d.unit,
+                qty: Number(d.stockCurrent || 0),
+                stockMin: Number(d.stockMin || 0),
+            })),
+        ];
+
+        return res.json({
+            alerts,
+            counts: {
+                total: alerts.length,
+                expired: alerts.filter((a) => a.kind === "expired").length,
+                expiring: alerts.filter((a) => a.kind === "expiring").length,
+                lowStock: alerts.filter((a) => a.kind === "low_stock").length,
+                outOfStock: alerts.filter((a) => a.kind === "out_of_stock").length,
+            },
+        });
+    } catch (e) {
+        next(e);
+    }
+};
+
+// POST /api/inventory/lots/:id/discard   (botar lo que queda de un lote vencido)
+exports.discardLot = async (req, res, next) => {
+    try {
+        const { tenantId, clientId, userId } = getScope(req);
+        if (!tenantId) return next(createHttpError(401, "TENANT_NOT_FOUND"));
+        const { id } = req.params;
+        if (!isObjId(id)) return next(createHttpError(400, "INVALID_LOT_ID"));
+
+        if (!isAdminLike(req) && !(await hasPermission(req, "inventory.waste"))) {
+            return next(createHttpError(403, "No tienes permiso para registrar merma."));
+        }
+
+        const lot = await InventoryLot.findOne({ _id: id, tenantId, clientId }).lean();
+        if (!lot) return next(createHttpError(404, "LOT_NOT_FOUND"));
+        if (lot.discardedAt) return next(createHttpError(409, "LOT_ALREADY_DISCARDED"));
+
+        const { lotsByItem } = await loadDecoratedLots({ tenantId, clientId, itemIds: [lot.itemId] });
+        const decorated = (lotsByItem.get(String(lot.itemId)) || []).find((l) => String(l._id) === String(lot._id));
+        const qty = Number(decorated?.qtyRemaining || 0);
+        if (!(qty > 0)) return next(createHttpError(409, "LOT_HAS_NO_REMAINING_STOCK"));
+
+        const result = await runMaybeTransaction(async (session) => {
+            const out = await applyStockMovement({
+                tenantId,
+                clientId,
+                userId,
+                itemId: lot.itemId,
+                type: "waste",
+                qtyMagnitude: qty,
+                delta: -qty,
+                unitCost: lot.unitCost,
+                note: `Lote vencido descartado${lot.lotCode ? ` (${lot.lotCode})` : ""}`,
+                allowNegativeStock: true,
+                sourceType: "inventory_lot_discard",
+                sourceId: String(lot._id),
+                idempotencyKey: `lot-discard:${lot._id}`,
+                session,
+            });
+            await InventoryLot.updateOne(
+                { _id: lot._id, tenantId, clientId, discardedAt: null },
+                { $set: { discardedAt: new Date(), discardedQty: qty } },
+                { session }
+            );
+            return out;
+        });
+
+        return res.json({ success: true, discardedQty: qty, movement: result.movement, item: result.dish });
+    } catch (e) {
+        next(e);
+    }
+};

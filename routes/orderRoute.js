@@ -41,6 +41,7 @@ router.get('/credit-access',verifyToken,tenantMiddleware,async(req,res,next)=>{t
 }catch(error){next(error);}});
 // Historial completo (no depende del filtro diario del reporte de ventas).
 router.get("/report/popular-dishes-all-time", verifyToken, tenantMiddleware, getAllTimePopularDishes);
+router.get("/report/tips", verifyToken, tenantMiddleware, require("../controllers/tipReportController").getTipsReport);
 
 router.get(
     "/report/sales-by-product",
