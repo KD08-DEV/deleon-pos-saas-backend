@@ -15,6 +15,7 @@ function fixture(repo,opts={}){
  const calculator=require(path.resolve(repo,'services/orders/orderCorrectionCalculator'));
  const dependencies={
   "../services/inventory/returnAuthorization":require(path.resolve(repo,"services/inventory/returnAuthorization")),
+  "../services/tax/branchTaxes":require(path.resolve(repo,"services/tax/branchTaxes")),
   "../services/inventory/customizedRecipe":require(path.resolve(repo,"services/inventory/customizedRecipe")),
   mongoose:{isValidObjectId:v=>/^[a-f\d]{24}$/i.test(v),Types:{ObjectId:class{toString(){return D;}}},async startSession(){if(opts.sessionFailure)throw Error('SESSION_UNAVAILABLE');return session;}},
   '../models/orderModel':{findOne(filter){return q(filter.tenantId===order.tenantId&&(!filter.clientId||filter.clientId===order.clientId)?qOrder():null);},findOneAndUpdate(filter,update){assert.equal(filter.updatedAt,order.updatedAt);assert.ok(Number.isFinite(update.$set.cogsTotal ?? order.cogsTotal),'cogsTotal must stay finite');stats.writes++;stats.audits.push(update.$push.correctionHistory);Object.assign(order,update.$set,{updatedAt:'2026-11-04T12:01:00Z'});return q(order);}},

@@ -12,6 +12,18 @@ const clientSchema = new mongoose.Schema({
     isActive: { type: Boolean, default: true },
     // Fase 12.6.1: preferencia por sucursal, NO autorización DGII ni permiso de emisión.
     // Solo el perfil TenantEcfProfile conserva el RNC, certificado y secuencias fiscales.
+    // Impuestos propios de la sucursal (EE. UU.: sales tax por estado/condado/ciudad).
+    // Cambian el porcentaje (o desactivan) un impuesto de la empresa para esta sede;
+    // los platos siguen apuntando al mismo impuesto. Sin entradas = usa los de la empresa.
+    taxOverrides: {
+        type: [{
+            _id: false,
+            taxId: { type: String, required: true, trim: true },
+            ratePercent: { type: Number, min: 0, max: 100, default: null },
+            active: { type: Boolean, default: true },
+        }],
+        default: [],
+    },
     ecf: {
         enabled: { type: Boolean, default: false },
         updatedAt: { type: Date, default: null },

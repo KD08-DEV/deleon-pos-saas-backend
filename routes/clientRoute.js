@@ -7,6 +7,7 @@ const Client = require("../models/clientModel");
 const Tenant = require("../models/tenantModel");
 const TenantEcfProfile = require("../models/tenantEcfProfileModel");
 const TIERS = require("../config/planTiers");
+const { sanitizeTaxOverrides, isDominican } = require("../services/tax/branchTaxes");
 
 router.use(verifyToken);
 router.use(requireScope({ level: "tenant", ignoreRouteClientId: true }));
@@ -92,6 +93,32 @@ router.patch("/:clientId", requireRole("Owner", "Admin"), async (req, res, next)
     } catch (error) { next(error); }
 });
 
+
+// Impuestos propios de una sucursal secundaria (EE. UU.: sales tax por ciudad/condado).
+// Solo cambia porcentajes o desactiva impuestos que ya existen en la empresa.
+router.patch("/:clientId/taxes", requireRole("Owner", "Admin"), async (req, res, next) => {
+    try {
+        const tenantId = req.scope.tenantId;
+        const clientId = String(req.params.clientId || "");
+        if (!clientId || clientId === "default") {
+            return res.status(400).json({ code: "DEFAULT_BRANCH_USES_COMPANY_TAXES" });
+        }
+        const tenant = await Tenant.findOne({ tenantId }).select("localization taxConfig").lean();
+        if (!tenant) return res.status(404).json({ code: "TENANT_NOT_FOUND" });
+        if (isDominican(tenant)) return res.status(403).json({ code: "BRANCH_TAXES_NOT_ALLOWED_DO" });
+        const branch = await Client.findOne({ tenantId, clientId });
+        if (!branch) return res.status(404).json({ code: "BRANCH_NOT_FOUND" });
+        let overrides;
+        try {
+            overrides = sanitizeTaxOverrides(req.body?.overrides, tenant.taxConfig?.taxes || []);
+        } catch (e) {
+            return res.status(e.status || 400).json({ code: e.message });
+        }
+        branch.taxOverrides = overrides;
+        await branch.save();
+        return res.json({ success: true, data: { clientId, taxOverrides: branch.taxOverrides } });
+    } catch (error) { next(error); }
+});
 
 // Fase 12.6.1. Guardar PREFERENCIA fiscal de una sucursal secundaria.
 // IMPORTANTE: NO elimina los bloqueos de emisión de requireDominicanFiscal/orderController.

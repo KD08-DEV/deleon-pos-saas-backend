@@ -1,4 +1,5 @@
 const { wasPrepared, authorizeInventoryReturn } = require("../services/inventory/returnAuthorization");
+const { withBranchTaxes } = require("../services/tax/branchTaxes");
 const { preflightDgiiAuth } = require("../services/ecf/ecfAuthPreflight");
 const {serviceChargeAmount,manualTipAmount,allocateCents}=require("../services/reports/chargeAllocation");
 const {canCreateCreditSale}=require("../services/orders/creditSaleAccess");
@@ -874,14 +875,17 @@ const previewOrderTaxes = async (
             );
         }
 
-        const tenant =
+        // Impuestos de la sucursal (EE. UU.), si los tiene.
+        const tenant = await withBranchTaxes(
             await Tenant.findOne({
                 tenantId,
             })
                 .select(
-                    "taxConfig features localization businessType"
+                    "tenantId taxConfig features localization businessType"
                 )
-                .lean();
+                .lean(),
+            { tenantId, clientId }
+        );
 
         if (!tenant) {
             return next(
@@ -1255,12 +1259,14 @@ const addOrder = async (req, res, next) => {
 // TENANT
 // ======================================================
 
-        const tenant =
+        const tenant = await withBranchTaxes(
             await Tenant
                 .findOne({
                     tenantId,
                 })
-                .lean();
+                .lean(),
+            { tenantId, clientId }
+        );
 
 
         if (!tenant) {
@@ -3025,7 +3031,7 @@ const updateOrder = async (req, res, next) => {
         const clientId = req.clientId;
 
         // ✅ Traer settings del tenant al inicio
-        const tenant = await Tenant.findOne({ tenantId }).lean();
+        const tenant = await withBranchTaxes(await Tenant.findOne({ tenantId }).lean(), { tenantId, clientId });
         if (!tenant) return next(createHttpError(404, "TENANT_NOT_FOUND"));
         // ======================================================
 // DGII SOLO REPÚBLICA DOMINICANA

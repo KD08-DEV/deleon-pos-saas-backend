@@ -1,4 +1,5 @@
 const { wasPrepared, authorizeInventoryReturn } = require("../services/inventory/returnAuthorization");
+const { withBranchTaxes } = require("../services/tax/branchTaxes");
 const { customizedRecipe } = require("../services/inventory/customizedRecipe");
 "use strict";
 const mongoose=require("mongoose");
@@ -28,7 +29,8 @@ async function getOrderAndTenant(req,session){
   if(!req.tenantId||!req.clientId||!req.user?._id)throw bad("UNAUTHORIZED_SCOPE",403);
   const oq=Order.findOne(owns(req,req.params.id)).select("+correctionHistory");
   const tq=Tenant.findOne({tenantId:req.tenantId}).lean();
-  const [order,tenant]=await Promise.all([session?oq.session(session):oq,session?tq.session(session):tq]);
+  const [order,tenantRaw]=await Promise.all([session?oq.session(session):oq,session?tq.session(session):tq]);
+  const tenant=await withBranchTaxes(tenantRaw,{tenantId:req.tenantId,clientId:req.clientId});
   if(!order)throw bad("ORDER_NOT_FOUND",404);
   if(!tenant)throw bad("TENANT_NOT_FOUND",404);
   if(order.orderStatus==="Cancelado"||order.paymentStatus==="Anulado")throw bad("ORDER_CANCELLED",409);
@@ -292,7 +294,7 @@ async function getCorrectionCatalog(req,res){
   if(q)filters.push({name:{$regex:q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),$options:"i"}});
   const query={$and:[scoped,{category:{$ne:"Inventario"},inventoryType:{$ne:"ingredient"}},...(filters.length?[{$or:filters}]:[])]};
   const items=await Dish.find(query).select("_id name category price inventoryType sellMode weightUnit customization.extras customization.removableIngredients productionArea").sort({name:1}).limit(200).lean();
-  const tenant=await Tenant.findOne({tenantId:req.tenantId}).select("taxConfig").lean();
+  const tenant=await withBranchTaxes(await Tenant.findOne({tenantId:req.tenantId}).select("tenantId taxConfig localization").lean(),{tenantId:req.tenantId,clientId:req.clientId});
   res.set("Cache-Control","no-store");return res.json({success:true,data:items,taxes:(tenant?.taxConfig?.taxes||[]).filter(x=>x.active!==false).map(x=>({id:x.id,name:x.name,ratePercent:x.ratePercent}))});
  }catch(e){return res.status(500).json({success:false,code:"CATALOG_LOAD_FAILED"});}
 }
