@@ -9,7 +9,7 @@ const TENANT_MODELS = [
     "inventoryCategoryModel", "inventoryLotModel", "inventoryMovementModel", "invoiceModel", "membershipModel",
     "mermaBatchModel", "orderCorrectionAdjustmentModel", "orderModel", "paymentModel",
     "payrollRunModel", "printerModel", "purchaseModel", "registerModel", "supplierModel",
-    "supplierPaymentModel", "tableModel", "tenantEcfProfileModel", "tenantModel",
+    "supplierPaymentModel", "tableModel", "tenantEcfProfileModel", "tenantModel", "timeEntryModel",
     "tenantSettingsModel", "userModel"
 ];
 // Comprobantes fiscales electrónicos: NO se borran con la empresa. Se conservan
