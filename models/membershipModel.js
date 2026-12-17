@@ -54,6 +54,9 @@ const membershipSchema = new mongoose.Schema(
             default: "Camarero",
         },
 
+        // Pago por hora (reloj de asistencia / nómina). null = sin definir.
+        hourlyRate: { type: Number, min: 0, default: null },
+
         clientIds: {
             type: [String],
             default: [],

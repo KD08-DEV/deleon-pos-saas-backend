@@ -224,6 +224,7 @@ app.use("/api/payment", require("./routes/paymentRoute"));
 app.use("/api/admin", require("./routes/adminRoute"));
 app.use("/api/dishes", dishRoutes);
 app.use("/api/clients", require("./routes/clientRoute"));
+app.use("/api/time-clock", require("./routes/timeClockRoute"));
 app.use("/api/superadmin", require("./routes/superAdminRoute"));
 app.use("/api/tenant", require("./routes/tenantRoute"));
 app.use("/api/invoice", require("./routes/invoiceRoute"));
