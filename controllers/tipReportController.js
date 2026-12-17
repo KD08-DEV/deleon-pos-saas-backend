@@ -110,3 +110,68 @@ exports.getTipsReport = async (req, res, next) => {
         next(e);
     }
 };
+
+// Reparto de propinas (tip pooling): fondo = propinas voluntarias cobradas en el
+// período (opcionalmente también los cargos por servicio), repartido por horas
+// trabajadas (reloj de asistencia) × peso del rol. Solo cálculo; no mueve dinero.
+exports.getTipPool = async (req, res, next) => {
+    try {
+        const tenantId = req.tenantId || req.user?.tenantId;
+        if (!tenantId) return next(createHttpError(401, "TENANT_NOT_FOUND"));
+        if (!isManager(req)) return next(createHttpError(403, "ONLY_ADMIN_CAN_VIEW_TIPS_REPORT"));
+        const TimeEntry = require("../models/timeEntryModel");
+        const Membership = require("../models/membershipModel");
+        const { workedHours } = require("../services/timeClock");
+        const { distributeTipPool, sanitizeWeights } = require("../services/tipPool");
+
+        const tenant = await Tenant.findOne({ tenantId }).select("localization.timezone").lean();
+        const timezone = await getBranchTimezone({ tenantId, clientId: req.clientId, tenant });
+        const today = getTodayYMDInTimeZone(timezone);
+        const { from, to } = req.query || {};
+        const range = getUtcRangeForYMDRange(from || to || today, to || from || today, timezone);
+        if (!range) return next(createHttpError(400, "INVALID_DATE_RANGE"));
+        const includeServiceCharges = String(req.query?.includeServiceCharges || "") === "1";
+        const weights = sanitizeWeights(req.query?.weights);
+
+        const rawClientId = String(req.clientId || "default").trim() || "default";
+        const clientScope = rawClientId === "default"
+            ? [{ clientId: "default" }, { clientId: { $exists: false } }, { clientId: null }, { clientId: "" }]
+            : [{ clientId: rawClientId }];
+
+        const [poolRow] = await Order.aggregate([
+            { $match: { tenantId, $or: clientScope, isDraft: { $ne: true }, orderStatus: { $ne: "Cancelado" }, paymentStatus: "Pagado", paidAt: { $gte: range.start, $lte: range.end } } },
+            { $group: { _id: null, tips: { $sum: { $ifNull: ["$bills.tipAmount", { $ifNull: ["$bills.tip", 0] }] } }, serviceCharges: { $sum: { $ifNull: ["$bills.serviceChargeTotal", 0] } } } },
+        ]);
+        const tips = round2(poolRow?.tips || 0);
+        const serviceCharges = round2(poolRow?.serviceCharges || 0);
+        const pool = round2(tips + (includeServiceCharges ? serviceCharges : 0));
+
+        const entries = await TimeEntry.find({ tenantId, clientId: rawClientId, clockInAt: { $gte: range.start, $lte: range.end } }).lean();
+        const hoursByUser = new Map();
+        for (const e of entries) {
+            const key = String(e.userId);
+            const prev = hoursByUser.get(key) || { hours: 0, name: e.employeeName, role: e.roleName };
+            prev.hours += workedHours(e);
+            hoursByUser.set(key, prev);
+        }
+        const members = await Membership.find({ tenantId, user: { $in: [...hoursByUser.keys()] } })
+            .select("user role").populate("user", "name email").lean();
+        const memberById = new Map(members.map((m) => [String(m.user?._id || m.user), m]));
+        const workers = [...hoursByUser.entries()].map(([userId, h]) => {
+            const m = memberById.get(userId);
+            return { userId, name: m?.user?.name || m?.user?.email || h.name || "", role: m?.role || h.role || "", hours: h.hours };
+        });
+
+        const result = distributeTipPool({ pool, workers, weights });
+        return res.json({
+            success: true,
+            from: from || to || today,
+            to: to || from || today,
+            timezone,
+            pool, tips, serviceCharges, includeServiceCharges, weights,
+            ...result,
+        });
+    } catch (e) {
+        next(e);
+    }
+};
