@@ -1,5 +1,6 @@
 // cashSessionController.js
 const createHttpError = require("http-errors");
+const { getBranchTimezone } = require("../services/branchSettings");
 const mongoose = require("mongoose");
 const CashSession = require("../models/cashSessionModel");
 const Order = require("../models/orderModel");
@@ -21,7 +22,8 @@ const {
 const getRangeForDay =
     async (
         tenantId,
-        dateYMD
+        dateYMD,
+        clientId
     ) => {
         const tenant =
             await Tenant
@@ -33,10 +35,9 @@ const getRangeForDay =
                 )
                 .lean();
 
+        // Zona horaria de la sucursal si tiene una propia.
         const timezone =
-            getTenantTimezone(
-                tenant
-            );
+            await getBranchTimezone({ tenantId, clientId, tenant });
 
         const range =
             getUtcRangeForYMDRange(
@@ -326,10 +327,7 @@ const closeCashSession = async (req, res, next) => {
         }
 
         // Ventas en efectivo del día (excluye canceladas)
-        const { start, end } = await getRangeForDay(
-            tenantId,
-            dateYMD
-        );
+        const { start, end } = await getRangeForDay(tenantId, dateYMD, req.clientId);
         const targetCashierId = session.openedBy ? String(session.openedBy) : String(userId || "");
 
         const cashOwnerUserId = isAdminLikeRole(role)
@@ -1002,10 +1000,7 @@ const addCashToSession = async (req, res, next) => {
             const expectedCashSales = Number(session.closing.expectedCashSales || 0);
             const countedTotal = Number(session.closing.countedTotal || 0);
 
-            const { start, end } = await getRangeForDay(
-                tenantId,
-                dateYMD
-            );
+            const { start, end } = await getRangeForDay(tenantId, dateYMD, req.clientId);
             const receivablePaymentsSummary = await summarizeReceivablePaymentsForCash({
                 tenantId,
                 clientId,
@@ -1268,10 +1263,7 @@ const adjustCashSessionClosing = async (req, res, next) => {
         }
 
         // Recalcular expectedCashSales con reglas “delivery efectivo cuenta como efectivo”
-        const { start, end } =await getRangeForDay(
-            tenantId,
-            dateYMD
-        );
+        const { start, end } =await getRangeForDay(tenantId, dateYMD, req.clientId);
 
         const orders = await Order.find(
             buildLegacyCashOrdersFilter({

@@ -1,4 +1,5 @@
 const { wasPrepared, authorizeInventoryReturn } = require("../services/inventory/returnAuthorization");
+const { getBranchTimezone } = require("../services/branchSettings");
 const { withBranchTaxes } = require("../services/tax/branchTaxes");
 const { preflightDgiiAuth } = require("../services/ecf/ecfAuthPreflight");
 const {serviceChargeAmount,manualTipAmount,allocateCents}=require("../services/reports/chargeAllocation");
@@ -4645,9 +4646,7 @@ const getSalesByProductReport = async (req, res) => {
                 .lean();
 
         const timezone =
-            getTenantTimezone(
-                tenant
-            );
+            await getBranchTimezone({ tenantId, clientId, tenant });
 
         const todayYMD =
             getTodayYMDInTimeZone(
@@ -5357,6 +5356,7 @@ const sendOrderToProduction = async (req, res, next) => {
 
             const text = networkPrintService.buildTicketText({
                 businessType: tenant?.businessType,
+                localization: tenant?.localization || {},
                 businessName: tenant?.business?.name || tenant?.name || "",
                 rnc: tenant?.business?.rnc || tenant?.fiscal?.rnc || "",
                 address: tenant?.business?.address || "",

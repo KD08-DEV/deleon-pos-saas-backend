@@ -1,4 +1,5 @@
 const createHttpError = require("http-errors");
+const { getBranchTimezone } = require("../services/branchSettings");
 
 const Tenant = require("../models/tenantModel");
 const { getTenantTimezone, getUtcRangeForYMDRange } = require("../utils/timezone");
@@ -28,7 +29,7 @@ exports.getFinanceSummary = async (req, res, next) => {
         if (req.query.clientId && req.query.clientId !== clientId)
             return next(createHttpError(403, "BRANCH_SCOPE_MISMATCH"));
         const tenant = await Tenant.findOne({ tenantId }).select("localization.timezone").lean();
-        const timezone = getTenantTimezone(tenant);
+        const timezone = await getBranchTimezone({ tenantId, clientId, tenant });
         const range = getUtcRangeForYMDRange(from, to, timezone);
         if (!range) return next(createHttpError(400, "INVALID_REPORT_DATE_RANGE"));
         const { start, end } = range;

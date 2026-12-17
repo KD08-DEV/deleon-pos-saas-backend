@@ -12,6 +12,8 @@ const clientSchema = new mongoose.Schema({
     isActive: { type: Boolean, default: true },
     // Fase 12.6.1: preferencia por sucursal, NO autorización DGII ni permiso de emisión.
     // Solo el perfil TenantEcfProfile conserva el RNC, certificado y secuencias fiscales.
+    // Zona horaria propia (IANA, ej. America/Chicago). Vacío = la de la empresa.
+    timezone: { type: String, default: "", trim: true, maxlength: 64 },
     // Impuestos propios de la sucursal (EE. UU.: sales tax por estado/condado/ciudad).
     // Cambian el porcentaje (o desactivan) un impuesto de la empresa para esta sede;
     // los platos siguen apuntando al mismo impuesto. Sin entradas = usa los de la empresa.

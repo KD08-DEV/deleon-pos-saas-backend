@@ -1,4 +1,5 @@
 const createHttpError = require("http-errors");
+const { getBranchTimezone } = require("../services/branchSettings");
 const mongoose = require("mongoose");
 
 // const InventoryItem = require("../models/inventoryItemModel");
@@ -1601,7 +1602,7 @@ async function loadDecoratedLots({ tenantId, clientId, itemIds = null, limitPerI
     }
 
     const tenant = await Tenant.findOne({ tenantId }).select("localization.timezone").lean();
-    const todayYMD = getTodayYMDInTimeZone(getTenantTimezone(tenant));
+    const todayYMD = getTodayYMDInTimeZone(await getBranchTimezone({ tenantId, clientId, tenant }));
 
     const lotsByItem = new Map();
     for (const dish of dishes) {

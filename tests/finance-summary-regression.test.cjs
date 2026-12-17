@@ -38,6 +38,7 @@ test(repo+': summary response reconciles costs without counting purchases or pay
  '../models/expenseModel':{aggregate:async p=>{assert.equal(p[0].$match['source.type'].$ne,'payroll');assert(p[0].$match.$or);return [{total:screenshot?200:10}]}},
  '../models/payrollRunModel':{aggregate:async()=>[{totalNet:screenshot?0:20}]},
  '../utils/timezone':tz,'../utils/salesReportFilter':filter,
+ '../services/branchSettings':{getBranchTimezone:async({tenant})=>tz.getTenantTimezone(tenant)},
  'http-errors':(status,message)=>Object.assign(new Error(message),{status})};
  const box={exports:{},require:n=>{assert(n in stubs,n);return stubs[n]},Date};vm.runInNewContext(fs.readFileSync(path.join(base,'controllers/summaryController.js'),'utf8'),box);
  const req={scope,user:scope,headers:{},query:{from:'2026-11-09',to:'2026-11-09'}};

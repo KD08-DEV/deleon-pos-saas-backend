@@ -8,6 +8,7 @@ const Tenant = require("../models/tenantModel");
 const TenantEcfProfile = require("../models/tenantEcfProfileModel");
 const TIERS = require("../config/planTiers");
 const { sanitizeTaxOverrides, isDominican } = require("../services/tax/branchTaxes");
+const { isValidTimeZone } = require("../services/branchSettings");
 
 router.use(verifyToken);
 router.use(requireScope({ level: "tenant", ignoreRouteClientId: true }));
@@ -85,6 +86,11 @@ router.patch("/:clientId", requireRole("Owner", "Admin"), async (req, res, next)
         if (address !== undefined) branch.address = String(address).slice(0, 200);
         if (phone !== undefined) branch.phone = String(phone).slice(0, 40);
         if (typeof isActive === "boolean") branch.isActive = isActive;
+        if (req.body?.timezone !== undefined) {
+            const tz = String(req.body.timezone || "").trim();
+            if (tz && !isValidTimeZone(tz)) return res.status(400).json({ code: "INVALID_TIMEZONE" });
+            branch.timezone = tz;
+        }
         if (req.body?.menuMode !== undefined || req.body?.menuSourceClientId !== undefined) {
             return res.status(409).json({ code: "CHANGE_MENU_MODE_WITH_DEDICATED_ROUTE" });
         }

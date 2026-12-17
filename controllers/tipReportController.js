@@ -10,6 +10,7 @@
 // - "cashier" = quien cobró (order.paidBy)
 // ======================================================
 const createHttpError = require("http-errors");
+const { getBranchTimezone } = require("../services/branchSettings");
 const Order = require("../models/orderModel");
 const Tenant = require("../models/tenantModel");
 const {
@@ -32,7 +33,7 @@ exports.getTipsReport = async (req, res, next) => {
         if (!isManager(req)) return next(createHttpError(403, "ONLY_ADMIN_CAN_VIEW_TIPS_REPORT"));
 
         const tenant = await Tenant.findOne({ tenantId }).select("localization.timezone").lean();
-        const timezone = getTenantTimezone(tenant);
+        const timezone = await getBranchTimezone({ tenantId, clientId: req.clientId, tenant });
         const today = getTodayYMDInTimeZone(timezone);
         const { from, to } = req.query || {};
         const range = getUtcRangeForYMDRange(from || to || today, to || from || today, timezone);

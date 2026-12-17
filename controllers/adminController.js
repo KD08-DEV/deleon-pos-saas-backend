@@ -1,4 +1,5 @@
 const Order = require("../models/orderModel");
+const { getBranchTimezone } = require("../services/branchSettings");
 const ElectronicTaxDocument = require("../models/electronicTaxDocumentModel");
 const { PRINTABLE_STATUSES } = require("../services/ecf/orderInvoiceEcfView");
 const User = require("../models/userModel");
@@ -91,9 +92,7 @@ exports.getReports = async (req, res) => {
                 .lean();
 
         const timezone =
-            getTenantTimezone(
-                tenant
-            );
+            await getBranchTimezone({ tenantId, clientId, tenant });
 
         // ✅ MERMA (waste) por rango de fechas (costo y cantidad)
         const rawClientId = String(clientId || "default").trim() || "default";

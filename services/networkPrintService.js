@@ -1,10 +1,34 @@
 const net = require("net");
 
 // Etiquetas impresas según el tipo de negocio del tenant.
-function printLabels(businessType) {
-    return businessType === "retail"
-        ? { table: "Mostrador:", waiter: "Vendedor:", area: "Area:" }
-        : { table: "Mesa:", waiter: "Mesero:", area: "Sala/Area:" };
+// Textos impresos según el idioma del negocio y su tipo (Restaurante/Comercio).
+// Fuera de RD no se usa "Consumidor Final" ni "RNC" (términos de la DGII).
+function printLabels(businessType, localization = {}) {
+    const lang = String(localization?.language || localization?.locale || "es").toLowerCase().startsWith("en") ? "en" : "es";
+    const dominican = String(localization?.countryCode || "DO").toUpperCase() === "DO";
+    const retail = businessType === "retail";
+    if (lang === "en") {
+        return {
+            table: retail ? "Counter:" : "Table:", waiter: retail ? "Salesperson:" : "Server:", area: "Area:",
+            taxId: dominican ? "RNC:" : "Tax ID:", phone: "Tel:", order: "Order:", date: "Date:",
+            modifier: "Modifier", subtotal: "Subtotal", taxes: "Taxes", payment: "Payment",
+            thanks: "Thank you for your purchase", expires: "Expires:", invoice: "Invoice:",
+            branch: "Branch:", mainBranch: "Main", customer: "Customer:",
+            defaultCustomer: dominican ? "Final Consumer" : "Walk-in customer", customerTaxId: dominican ? "RNC/ID:" : "Tax ID:",
+            address: "Addr:", description: "Description", qtyValue: "Qty    Amount", product: "Product",
+            discount: "Discount", tip: "Tip", serviceCharge: "Service charge", delivery: "Delivery", method: "Method:",
+        };
+    }
+    return {
+        table: retail ? "Mostrador:" : "Mesa:", waiter: retail ? "Vendedor:" : "Mesero:", area: retail ? "Area:" : "Sala/Area:",
+        taxId: dominican ? "RNC:" : "ID fiscal:", phone: "Tel:", order: "Orden:", date: "Fecha:",
+        modifier: "Modificador", subtotal: "Subtotal", taxes: "Impuestos", payment: "Pago",
+        thanks: "Gracias por su compra", expires: "Vence:", invoice: "Factura:",
+        branch: "Sucursal:", mainBranch: "Principal", customer: "Cliente:",
+        defaultCustomer: dominican ? "Consumidor Final" : "Cliente general", customerTaxId: dominican ? "RNC/Cedula:" : "ID fiscal:",
+        address: "Dir:", description: "Descripcion", qtyValue: "Cant   Valor", product: "Producto",
+        discount: "Descuento", tip: "Propina", serviceCharge: "Cargo por servicio", delivery: "Envío", method: "Metodo:",
+    };
 }
 
 function safe(value = "") {
@@ -376,7 +400,7 @@ function buildTicketText({
         normalizedTitle === "COCINA" ||
         normalizedTitle === "PEDIDO" ||
         normalizedTitle === "PRODUCCION";
-    const labels = printLabels(businessType);
+    const labels = printLabels(businessType, printLocalization);
 
     const effectiveShowItemPrices =
         isProductionCommand ? false : showItemPrices === true;
@@ -385,9 +409,9 @@ function buildTicketText({
         isProductionCommand ? false : showTotals === true;
 
     if (businessName) lines.push(centerText(businessName, width));
-    if (rnc) lines.push(centerText(`RNC: ${safe(rnc)}`, width));
+    if (rnc) lines.push(centerText(`${labels.taxId} ${safe(rnc)}`, width));
     if (address) wrapText(address, width).forEach((line) => lines.push(centerText(line, width)));
-    if (phone) lines.push(centerText(`Tel: ${safe(phone)}`, width));
+    if (phone) lines.push(centerText(`${labels.phone} ${safe(phone)}`, width));
 
     lines.push(hr(width, "="));
 
@@ -396,9 +420,9 @@ function buildTicketText({
         lines.push(hr(width, "-"));
     }
 
-    if (orderId) lines.push(twoCols("Orden:", safe(orderId), width));
+    if (orderId) lines.push(twoCols(labels.order, safe(orderId), width));
     if (mesa !== undefined) lines.push(twoCols(labels.table, safe(mesa || "N/A"), width));
-    if (fecha) lines.push(twoCols("Fecha:", safe(fecha), width));
+    if (fecha) lines.push(twoCols(labels.date, safe(fecha), width));
     if (mesero !== undefined) lines.push(twoCols(labels.waiter, safe(mesero || "N/A"), width));
     if (salaArea !== undefined) lines.push(twoCols(labels.area, safe(salaArea || "N/A"), width));
 
@@ -447,7 +471,7 @@ function buildTicketText({
 
         if (Array.isArray(item?.modifiers) && item.modifiers.length) {
             for (const mod of item.modifiers) {
-                const modName = mod?.name ?? mod?.title ?? mod?.description ?? "Modificador";
+                const modName = mod?.name ?? mod?.title ?? mod?.description ?? labels.modifier;
                 wrapText(`+ ${modName}`, width - 2).forEach((line) => lines.push(` ${line}`));
             }
         }
@@ -472,7 +496,7 @@ function buildTicketText({
         ) {
             lines.push(
                 moneyLine(
-                    "Subtotal",
+                    labels.subtotal,
                     subtotal,
                     width,
                     printLocalization
@@ -487,7 +511,7 @@ function buildTicketText({
         ) {
             lines.push(
                 moneyLine(
-                    "Impuestos",
+                    labels.taxes,
                     tax,
                     width,
                     printLocalization
@@ -512,7 +536,7 @@ function buildTicketText({
         if (paymentMethod) {
             lines.push(
                 twoCols(
-                    "Pago",
+                    labels.payment,
                     safe(
                         paymentMethod
                     ),
@@ -523,7 +547,7 @@ function buildTicketText({
     }
 
     lines.push(hr(width, "="));
-    lines.push(centerText("Gracias por su compra", width));
+    lines.push(centerText(labels.thanks, width));
 
     return lines.join("\n");
 }
@@ -583,22 +607,23 @@ function buildInvoiceText({
             currency,
         });
 
+    const invoiceLabelsEarly = printLabels(businessType, printLocalization);
     const resolvedTaxLabel =
         taxBreakdown.length === 1
             ? String(
                 taxBreakdown[0]?.name ||
                 taxBreakdown[0]?.label ||
                 taxBreakdown[0]?.code ||
-                "Impuestos"
+                invoiceLabelsEarly.taxes
             )
-            : "Impuestos";
+            : invoiceLabelsEarly.taxes;
     const lines = [];
 
 
     if (businessName) lines.push(centerText(businessName, width));
-    if (rnc) lines.push(centerText(`RNC: ${safe(rnc)}`, width));
+    if (rnc) lines.push(centerText(`${invoiceLabelsEarly.taxId} ${safe(rnc)}`, width));
     if (address) wrapText(address, width).forEach((line) => lines.push(centerText(line, width)));
-    if (phone) lines.push(centerText(`Tel: ${safe(phone)}`, width));
+    if (phone) lines.push(centerText(`${invoiceLabelsEarly.phone} ${safe(phone)}`, width));
 
     lines.push("");
 
@@ -617,42 +642,42 @@ function buildInvoiceText({
     if (isFiscal) {
         if (ncfType) lines.push(centerText(`Tipo NCF: ${safe(ncfType)}`, width));
         if (ncfNumber) lines.push(centerText(`NCF: ${safe(ncfNumber)}`, width));
-        if (expirationDate) lines.push(centerText(`Vence: ${safe(expirationDate)}`, width));
+        if (expirationDate) lines.push(centerText(`${invoiceLabelsEarly.expires} ${safe(expirationDate)}`, width));
     }
 
     lines.push(hr(width, "="));
 
-    if (facturaNo) lines.push(twoCols("Factura:", safe(facturaNo), width));
-    if (orderId) lines.push(twoCols("Orden:", safe(orderId), width));
-    const invoiceLabels = printLabels(businessType);
+    if (facturaNo) lines.push(twoCols(invoiceLabelsEarly.invoice, safe(facturaNo), width));
+    if (orderId) lines.push(twoCols(invoiceLabelsEarly.order, safe(orderId), width));
+    const invoiceLabels = printLabels(businessType, printLocalization);
     if (mesa && mesa !== "N/A") lines.push(twoCols(invoiceLabels.table, safe(mesa), width));
     if (mesero && mesero !== "N/A") lines.push(twoCols(invoiceLabels.waiter, safe(mesero), width));
     if (salaArea && salaArea !== "N/A") lines.push(twoCols(invoiceLabels.area, safe(salaArea), width));
-    if (fechaHora) lines.push(twoCols("Fecha:", safe(fechaHora), width));
+    if (fechaHora) lines.push(twoCols(invoiceLabelsEarly.date, safe(fechaHora), width));
 
     if (branchName || emissionPoint) {
-        lines.push(twoCols("Sucursal:", safe(branchName || "Principal"), width));
+        lines.push(twoCols(invoiceLabelsEarly.branch, safe(branchName || invoiceLabelsEarly.mainBranch), width));
         lines.push(twoCols("Pto.Emision:", safe(emissionPoint || "001"), width));
     }
 
     if (isFiscal && expirationDate) {
-        lines.push(twoCols("Vence:", safe(expirationDate), width));
+        lines.push(twoCols(invoiceLabelsEarly.expires, safe(expirationDate), width));
     }
 
     lines.push(hr(width, "-"));
-    lines.push(`Cliente: ${safe(clientName || "Consumidor Final")}`);
-    if (clientPhone) lines.push(`Tel: ${safe(clientPhone)}`);
-    if (clientRnc) lines.push(`RNC/Cedula: ${safe(clientRnc)}`);
+    lines.push(`${invoiceLabelsEarly.customer} ${safe(clientName || invoiceLabelsEarly.defaultCustomer)}`);
+    if (clientPhone) lines.push(`${invoiceLabelsEarly.phone} ${safe(clientPhone)}`);
+    if (clientRnc) lines.push(`${invoiceLabelsEarly.customerTaxId} ${safe(clientRnc)}`);
     if (clientAddress) {
-        wrapText(`Dir: ${clientAddress}`, width).forEach((line) => lines.push(line));
+        wrapText(`${invoiceLabelsEarly.address} ${clientAddress}`, width).forEach((line) => lines.push(line));
     }
 
     lines.push(hr(width, "-"));
-    lines.push(twoCols("Descripcion", "Cant   Valor", width));
+    lines.push(twoCols(invoiceLabelsEarly.description, invoiceLabelsEarly.qtyValue, width));
     lines.push(hr(width, "-"));
 
     for (const item of items) {
-        const name = safe(item?.name || "Producto");
+        const name = safe(item?.name || invoiceLabelsEarly.product);
         const qty = Number(item?.qty || item?.quantity || 1);
         const qtyLabel =
             item?.qtyType ===
@@ -707,7 +732,7 @@ function buildInvoiceText({
 
     lines.push(
         moneyLine(
-            "Subtotal",
+            invoiceLabelsEarly.subtotal,
             subtotal,
             width,
             printLocalization
@@ -719,7 +744,7 @@ function buildInvoiceText({
     ) {
         lines.push(
             moneyLine(
-                "Descuento",
+                invoiceLabelsEarly.discount,
                 -Math.abs(
                     Number(
                         discount
@@ -736,7 +761,7 @@ function buildInvoiceText({
     ) {
         lines.push(
             moneyLine(
-                "Propina",
+                invoiceLabelsEarly.tip,
                 tip,
                 width,
                 printLocalization
@@ -794,7 +819,7 @@ function buildInvoiceText({
                         charge?.name ||
                         charge?.label ||
                         charge?.code ||
-                        "Cargo por servicio"
+                        invoiceLabelsEarly.serviceCharge
                     ).trim();
 
                 lines.push(
@@ -814,7 +839,7 @@ function buildInvoiceText({
     ) {
         lines.push(
             moneyLine(
-                "Cargo por servicio",
+                invoiceLabelsEarly.serviceCharge,
                 serviceChargeTotal,
                 width,
                 printLocalization
@@ -830,7 +855,7 @@ function buildInvoiceText({
     ) {
         lines.push(
             moneyLine(
-                "Envío",
+                invoiceLabelsEarly.delivery,
                 shippingFee,
                 width,
                 printLocalization
@@ -862,11 +887,11 @@ function buildInvoiceText({
         )
     );
     if (paymentMethod) {
-        lines.push(twoCols("Metodo:", safe(paymentMethod), width));
+        lines.push(twoCols(invoiceLabelsEarly.method, safe(paymentMethod), width));
     }
 
     lines.push(hr(width, "="));
-    lines.push(centerText("Gracias por su compra", width));
+    lines.push(centerText(invoiceLabelsEarly.thanks, width));
 
     return lines.join("\n");
 }

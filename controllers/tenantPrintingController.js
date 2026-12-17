@@ -454,7 +454,7 @@ exports.printNetworkTicket = async (req, res) => {
         }));
 
         const normalizedTitle = String(title || "TICKET").trim().toUpperCase();
-        const { businessType } = (await Tenant.findOne({ tenantId }).select("businessType").lean()) || {};
+        const { businessType, localization: tenantLocalization } = (await Tenant.findOne({ tenantId }).select("businessType localization").lean()) || {};
 
         const text = networkPrintService.buildTicketText({
             businessType,
@@ -470,7 +470,7 @@ exports.printNetworkTicket = async (req, res) => {
             salaArea: String(salaArea || "N/A").trim(),
             orderNote: String(orderNote || "").trim(),
             items: normalizedItems,
-            localization,
+            localization: { ...(tenantLocalization || {}), ...(localization || {}) },
             locale,
             currency,
             subtotal: undefined,
@@ -640,16 +640,15 @@ exports.printNetworkInvoice = async (req, res) => {
             };
         });
 
-        const { businessType } = (await Tenant.findOne({ tenantId }).select("businessType").lean()) || {};
+        const { businessType, localization: tenantLocalization } = (await Tenant.findOne({ tenantId }).select("businessType localization").lean()) || {};
         const text = networkPrintService.buildInvoiceText({
             businessType,
             businessName: String(body.businessName || "").trim(),
             rnc: String(body.rnc || "").trim(),
             address: String(body.address || "").trim(),
             phone: String(body.phone || "").trim(),
-            localization:
-                body.localization ||
-                {},
+            // Idioma y país del negocio para los textos impresos.
+            localization: { ...(tenantLocalization || {}), ...(body.localization || {}) },
 
             locale:
             body.locale,
@@ -697,7 +696,7 @@ exports.printNetworkInvoice = async (req, res) => {
                 String(
                     body.clientName ||
                     customer.name ||
-                    "Consumidor Final"
+                    ""
                 ).trim(),
             clientPhone:
                 String(
