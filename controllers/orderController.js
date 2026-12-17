@@ -1,4 +1,5 @@
 const { wasPrepared, authorizeInventoryReturn } = require("../services/inventory/returnAuthorization");
+const { preflightDgiiAuth } = require("../services/ecf/ecfAuthPreflight");
 const {serviceChargeAmount,manualTipAmount,allocateCents}=require("../services/reports/chargeAllocation");
 const {canCreateCreditSale}=require("../services/orders/creditSaleAccess");
 const { summarizeLegacyNcf } = require("../services/fiscal/legacyNcfAvailability");
@@ -1426,6 +1427,15 @@ const addOrder = async (req, res, next) => {
             return next(createHttpError(400,"ECF_DOCUMENT_TYPE_REQUIRED"));
         if (selectedEcfType && !ecfEnabledForTenant)
             return next(createHttpError(403,"BRANCH_ECF_NOT_ENABLED"));
+        // Autenticación previa con la DGII: si rechaza el certificado, no cobrar
+        // ni reservar e-NCF (si solo no responde, se sigue con el flujo normal).
+        if (submitAction === "invoice" && selectedEcfType && ecfEnabledForTenant) {
+            const dgiiAuth = await preflightDgiiAuth(ecfProfileForTenant);
+            if (!dgiiAuth.ok) {
+                return res.status(424).json({success:false,code:dgiiAuth.code,
+                    message:dgiiAuth.message,reason:dgiiAuth.reason,sequenceUsed:false,charged:false});
+            }
+        }
         // OFF en esta sucursal = NCF legacy (si el contribuyente mantiene rangos NCF
         // habilitados). No bloquear todas las sucursales secundarias por defecto.
         if (fiscalRequested && !selectedEcfType && ecfEnabledForTenant)
@@ -3234,6 +3244,15 @@ const updateOrder = async (req, res, next) => {
             return next(createHttpError(400,"ECF_DOCUMENT_TYPE_REQUIRED"));
         if (selectedEcfType && !ecfEnabledForTenant)
             return next(createHttpError(403,"BRANCH_ECF_NOT_ENABLED"));
+        // Autenticación previa con la DGII: si rechaza el certificado, no cobrar
+        // ni reservar e-NCF (si solo no responde, se sigue con el flujo normal).
+        if (submitAction === "invoice" && selectedEcfType && ecfEnabledForTenant) {
+            const dgiiAuth = await preflightDgiiAuth(ecfProfileForTenant);
+            if (!dgiiAuth.ok) {
+                return res.status(424).json({success:false,code:dgiiAuth.code,
+                    message:dgiiAuth.message,reason:dgiiAuth.reason,sequenceUsed:false,charged:false});
+            }
+        }
         // OFF en esta sucursal = NCF legacy (si el contribuyente mantiene rangos NCF
         // habilitados). No bloquear todas las sucursales secundarias por defecto.
         if (fiscalRequested && !selectedEcfType && ecfEnabledForTenant)

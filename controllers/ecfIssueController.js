@@ -1,4 +1,5 @@
 const Order = require("../models/orderModel");
+const { assertDgiiAuth } = require("../services/ecf/ecfAuthPreflight");
 const TenantEcfProfile = require("../models/tenantEcfProfileModel");
 const ElectronicTaxDocument = require("../models/electronicTaxDocumentModel");
 
@@ -216,6 +217,8 @@ async function issueOrderAsEcfCore({
 
     // Nunca consumir secuencia si el índice único compartido no está listo.
     await ensureEcfDocumentIndex(ElectronicTaxDocument);
+    // Si la DGII rechaza el certificado, no reservar ninguna secuencia.
+    await assertDgiiAuth(profile);
     const attempt = await issueAttempt.claimIssue(EcfEmissionAttempt, {
         tenantId, clientId, orderId: order._id, kind: "ORDER",
         documentType: normalizedDocumentType, environment: profile.environment,
@@ -844,6 +847,8 @@ async function issueEcfAdjustmentCore({
 
     // Nunca consumir secuencia si el índice único compartido no está listo.
     await ensureEcfDocumentIndex(ElectronicTaxDocument);
+    // Si la DGII rechaza el certificado, no reservar ninguna secuencia.
+    await assertDgiiAuth(profile);
     const attempt = await issueAttempt.claimIssue(EcfEmissionAttempt, {
         tenantId, clientId, orderId: originalOrder._id, kind: "ECF_ADJUSTMENT",
         documentType: normalizedDocumentType, body, environment: profile.environment,
